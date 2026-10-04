@@ -88,12 +88,17 @@ class CloudMusicPlugin {
         private const val METADATA_KEY_LYRIC = "android.media.metadata.LYRIC"
         private const val STATUS_TEXT = "com.paopao.music.STATUS_TEXT"
         private const val STATUS_KIND = "com.paopao.music.STATUS_KIND"
+        // 桌面首页音乐卡的红心：当前曲目 id（未登录、没在放时不放）+ 是否已收藏；点击走 [TOGGLE_LIKE]。
+        private const val LIKE_TRACK = "com.paopao.music.LIKE_TRACK"
+        private const val LIKED = "com.paopao.music.LIKED"
+        private const val TOGGLE_LIKE = "nowplaying.toggleLike"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var started = false
         private var session: MediaSession? = null
         private var bridgeHandle: Long? = null
         private var lyricsBridgeJob: Job? = null
         private var statusBridgeJob: Job? = null
+        private val likeBridgeJobs = ArrayList<Job>()
 
         @Synchronized
         fun ensureStarted(context: Context) {
@@ -139,7 +144,37 @@ class CloudMusicPlugin {
                     mediaSession.setSessionExtras(extras)
                 }
             }
+            // 不用 combine（不在桌面共享库清单里）：三路各自收，变了就按当前值重算一遍。
+            likeBridgeJobs += scope.launch { PlayerHub.current.collectLatest { publishLike() } }
+            likeBridgeJobs += scope.launch { AccountStore.likedIds.collectLatest { publishLike() } }
+            likeBridgeJobs += scope.launch { AccountStore.loggedIn.collectLatest { publishLike() } }
+            EngineLink.EngineSide.command(TOGGLE_LIKE) { args ->
+                val id = args.getLong("id")
+                EngineLink.EngineSide.onMain {
+                    // 只认仍在放的那首：点下去的瞬间切了歌就不动，免得收藏错歌。
+                    PlayerHub.current.value?.takeIf { it.id == id }?.let { AccountStore.toggleLike(it, PlayerHub::toast) }
+                }
+                null
+            }
             started = true
+        }
+
+        private fun publishLike() {
+            val mediaSession = session ?: return
+            val track = PlayerHub.current.value?.takeIf { AccountStore.loggedIn.value }
+            val liked = track != null && track.id in AccountStore.likedIds.value
+            val extras = mediaSession.sessionExtras
+            val sameTrack = track != null && extras.containsKey(LIKE_TRACK) && extras.getLong(LIKE_TRACK) == track.id
+            if (track == null && !extras.containsKey(LIKE_TRACK)) return
+            if (sameTrack && extras.getBoolean(LIKED) == liked) return
+            val next = Bundle(extras)
+            next.remove(LIKE_TRACK)
+            next.remove(LIKED)
+            track?.let {
+                next.putLong(LIKE_TRACK, it.id)
+                next.putBoolean(LIKED, liked)
+            }
+            mediaSession.setSessionExtras(next)
         }
 
         @Synchronized
@@ -149,6 +184,8 @@ class CloudMusicPlugin {
             lyricsBridgeJob = null
             statusBridgeJob?.cancel()
             statusBridgeJob = null
+            likeBridgeJobs.forEach { it.cancel() }
+            likeBridgeJobs.clear()
             bridgeHandle?.let(HostMediaBridge::unregister)
             bridgeHandle = null
             runCatching { session?.release() }
