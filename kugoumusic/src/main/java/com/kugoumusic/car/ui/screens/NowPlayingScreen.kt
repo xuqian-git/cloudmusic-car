@@ -1,5 +1,6 @@
 package com.kugoumusic.car.ui.screens
 
+import android.app.Activity
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -14,13 +15,23 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import coil.ImageLoader
 import com.kugoumusic.car.api.Track
 import com.kugoumusic.car.api.sized
@@ -38,10 +49,36 @@ import com.paopao.music.nowplaying.NowPlayingScreen as SharedNowPlayingScreen
 
 /** 播放页本体在共用源码 shared/nowplaying；这里只把本功能包的播放器接进去。 */
 @Composable
-fun NowPlayingScreen(onClose: () -> Unit) {
+fun NowPlayingScreen(onClose: () -> Unit, standalone: Boolean = false) {
     val buffering by PlayerHub.isBuffering.collectAsState()
+    var immersive by rememberSaveable { mutableStateOf(false) }
+    if (immersive) {
+        if (standalone) {
+            val view = LocalView.current
+            val window = (LocalContext.current as? Activity)?.window
+            DisposableEffect(view, window) {
+                val insets = ViewCompat.getRootWindowInsets(view)
+                val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+                val behavior = controller?.systemBarsBehavior
+                controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller?.hide(WindowInsetsCompat.Type.systemBars())
+                onDispose {
+                    if (insets?.isVisible(WindowInsetsCompat.Type.statusBars()) == true) {
+                        controller?.show(WindowInsetsCompat.Type.statusBars())
+                    }
+                    if (insets?.isVisible(WindowInsetsCompat.Type.navigationBars()) == true) {
+                        controller?.show(WindowInsetsCompat.Type.navigationBars())
+                    }
+                    if (behavior != null) controller?.systemBarsBehavior = behavior
+                }
+            }
+        }
+    }
     Box(Modifier.fillMaxSize()) {
-        SharedNowPlayingScreen(PlayerSource, K.colors.accent, onClose)
+        SharedNowPlayingScreen(
+            PlayerSource, K.colors.accent, onClose,
+            immersiveEnabled = true, onImmersiveChanged = { immersive = it },
+        )
         AnimatedVisibility(
             visible = buffering,
             enter = fadeIn(),
