@@ -128,8 +128,8 @@ fun JSONObject.optIntOrNull(key: String): Int? = if (has(key) && !isNull(key)) o
 /** 网易云图片 CDN 缩放：`<url>?param=WyH`，并升级为 https。 */
 fun String?.sized(size: Int): String? {
     if (this.isNullOrEmpty()) return null
-    val s = replace("http://", "https://")
-    return s + (if ("?" in s) "&" else "?") + "param=${size}y$size"
+    // 保留接口给的原始协议：部分车机系统 CA 旧，强转 https 后封面握手失败且无日志（日志 1139）
+    return this + (if ("?" in this) "&" else "?") + "param=${size}y$size"
 }
 
 fun formatDuration(ms: Long): String {

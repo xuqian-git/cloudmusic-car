@@ -2,13 +2,17 @@ package com.cloudmusic.car.data
 
 import com.paopao.music.nowplaying.LyricWord
 import android.content.Context
+import android.util.Log
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
+import coil.EventListener
 import coil.ImageLoader
 import coil.annotation.ExperimentalCoilApi
 import coil.disk.DiskCache
+import coil.request.ErrorResult
+import coil.request.ImageRequest
 import com.cloudmusic.car.api.LyricLine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,6 +78,7 @@ object MusicCache {
                     .build()
             }
             .crossfade(true)
+            .eventListener(ArtworkErrorLogger)
             .build()
         initialized = true
         if (ownsAudio) _stats.value = snapshot()
@@ -223,5 +228,15 @@ private fun JSONArray?.toLyricWords(): List<LyricWord> {
     return (0 until length()).mapNotNull { i ->
         val w = optJSONArray(i) ?: return@mapNotNull null
         LyricWord(w.optString(0), w.optLong(1), w.optLong(2)).takeIf { it.text.isNotEmpty() }
+    }
+}
+
+/** Coil 加载失败默认不打日志；记下域名和异常链，诊断日志里才看得出封面为什么不显示。 */
+private object ArtworkErrorLogger : EventListener {
+    override fun onError(request: ImageRequest, result: ErrorResult) {
+        val host = runCatching { android.net.Uri.parse(request.data.toString()).host }.getOrNull()
+        val chain = generateSequence(result.throwable) { it.cause }.take(4)
+            .joinToString(" <- ") { "${it.javaClass.simpleName}: ${it.message?.take(120)}" }
+        Log.w("CloudArtwork", "load_failed host=$host error=$chain")
     }
 }
