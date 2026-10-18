@@ -74,8 +74,10 @@ object MusicCache {
                     .build()
             }
             .crossfade(true)
+            // 部分车机（日志 1145：高通 msmnile / A12）封面下载 200 却画不出来，硬件位图最可疑，统一用软件位图
+            .allowHardware(false)
             .build()
-        if (ownsImages) ArtworkProbe.start()
+        if (ownsImages) ArtworkProbe.start(appContext)
         initialized = true
         if (ownsAudio) _stats.value = snapshot()
     }
