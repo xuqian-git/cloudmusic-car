@@ -75,6 +75,7 @@ object MusicCache {
             }
             .crossfade(true)
             .build()
+        if (ownsImages) ArtworkProbe.start()
         initialized = true
         if (ownsAudio) _stats.value = snapshot()
     }
@@ -108,6 +109,7 @@ object MusicCache {
     fun close() {
         if (!initialized) return
         if (ownsAudio) runCatching { audio.release() }
+        ArtworkProbe.stop()
         initialized = false
     }
 
