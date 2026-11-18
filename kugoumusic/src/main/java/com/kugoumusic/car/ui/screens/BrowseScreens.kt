@@ -37,6 +37,7 @@ import com.kugoumusic.car.api.Playlist
 import com.kugoumusic.car.data.AccountStore
 import com.kugoumusic.car.ui.Nav
 import com.kugoumusic.car.ui.Route
+import com.kugoumusic.car.ui.components.AccountLoadingContent
 import com.kugoumusic.car.ui.components.EmptyBox
 import com.kugoumusic.car.ui.components.Label
 import com.kugoumusic.car.ui.components.LargeTitle
@@ -87,7 +88,7 @@ fun MyPlaylistsScreen(nav: Nav) {
             }
         }
         if (playlists.isEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) { EmptyBox("正在加载…", Modifier.height(300.dp)) }
+            item(span = { GridItemSpan(maxLineSpan) }) { AccountLoadingContent(Modifier.height(300.dp), "暂无歌单") }
         }
         if (mine.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) { ShelfHeader("创建的歌单") }

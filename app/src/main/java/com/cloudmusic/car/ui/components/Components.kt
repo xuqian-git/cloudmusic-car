@@ -25,6 +25,11 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import android.util.Log
+import com.cloudmusic.car.api.retryContentRead
+import com.cloudmusic.car.data.AccountStore
+import kotlinx.coroutines.CancellationException
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -309,12 +314,19 @@ fun <T> rememberLoad(key: String, block: suspend () -> T): Loader<T> {
     var attempt by remember(key) { mutableIntStateOf(0) }
     LaunchedEffect(key, attempt) {
         if (state !is Load.Ok) state = Load.Loading
-        runCatching { block() }
+        runCatching {
+            retryContentRead(onFailure = { attempt, error ->
+                Log.w("CloudContent", "load_failed page=${key.substringBefore('.')} attempt=$attempt type=${error.javaClass.simpleName}")
+            }, block = block)
+        }
             .onSuccess {
                 MemoryCache.map[key] = it
                 state = Load.Ok(it)
             }
-            .onFailure { if (state !is Load.Ok) state = Load.Err(it.message ?: "加载失败") }
+            .onFailure {
+                if (it is CancellationException) throw it
+                if (state !is Load.Ok) state = Load.Err("内容加载失败，请检查网络后重试")
+            }
     }
     return Loader(state) { attempt++ }
 }
@@ -331,4 +343,15 @@ fun <T> LoadContent(loader: Loader<T>, modifier: Modifier = Modifier, content: @
 @Composable
 fun Label(text: String, size: TextUnit, color: Color = K.colors.label, weight: FontWeight = FontWeight.Normal, modifier: Modifier = Modifier, maxLines: Int = 1) {
     Text(text, color = color, fontSize = size, fontWeight = weight, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier)
+}
+
+/** Used only when the account data needed by a page is absent. */
+@Composable
+fun AccountLoadingContent(modifier: Modifier = Modifier, emptyMessage: String = "暂无内容") {
+    val state by AccountStore.loadState.collectAsState()
+    when (state) {
+        "loading" -> LoadingBox(modifier)
+        "ready" -> EmptyBox(emptyMessage, modifier)
+        else -> ErrorBox("账号内容未加载，请检查网络后重试", { AccountStore.requestRefresh() }, modifier)
+    }
 }

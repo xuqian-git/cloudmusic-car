@@ -70,6 +70,7 @@ object KuGouMusicClient {
 
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(45, TimeUnit.SECONDS)
         .readTimeout(35, TimeUnit.SECONDS)
         .build()
 

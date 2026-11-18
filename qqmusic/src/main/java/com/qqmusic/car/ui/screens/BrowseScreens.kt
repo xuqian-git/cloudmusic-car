@@ -37,6 +37,7 @@ import com.qqmusic.car.api.Playlist
 import com.qqmusic.car.data.AccountStore
 import com.qqmusic.car.ui.Nav
 import com.qqmusic.car.ui.Route
+import com.qqmusic.car.ui.components.AccountLoadingContent
 import com.qqmusic.car.ui.components.EmptyBox
 import com.qqmusic.car.ui.components.Label
 import com.qqmusic.car.ui.components.LargeTitle
@@ -87,7 +88,7 @@ fun MyPlaylistsScreen(nav: Nav) {
             }
         }
         if (playlists.isEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) { EmptyBox("正在加载…", Modifier.height(300.dp)) }
+            item(span = { GridItemSpan(maxLineSpan) }) { AccountLoadingContent(Modifier.height(300.dp), "暂无歌单") }
         }
         if (mine.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) { ShelfHeader("创建的歌单") }

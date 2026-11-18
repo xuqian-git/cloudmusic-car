@@ -64,6 +64,7 @@ object QQMusicClient {
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(35, TimeUnit.SECONDS)
+        .callTimeout(45, TimeUnit.SECONDS)
         .cookieJar(object : CookieJar {
             override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
                 cookies.forEach { cookie -> cookieStore["${cookie.domain}|${cookie.name}"] = cookie }
@@ -368,13 +369,22 @@ object QQMusicClient {
                 }
             }
             .build()
-        http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw ApiException(response.code, "网络错误 (${response.code})")
-            val root = JSONObject(response.body?.string().orEmpty())
-            val item = root.optJSONObject("req_0") ?: throw ApiException(-1, "QQ 音乐返回为空")
-            val code = item.optInt("code")
-            if (code != 0) throw ApiException(code, errorMessage(code, item))
-            return item.optJSONObject("data") ?: JSONObject()
+        val started = System.nanoTime()
+        Log.i("QQContent", "request_start module=$module method=$method")
+        try {
+            http.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw ApiException(response.code, "网络错误 (${response.code})")
+                val root = JSONObject(response.body?.string().orEmpty())
+                val item = root.optJSONObject("req_0") ?: throw ApiException(-1, "QQ 音乐返回为空")
+                val code = item.optInt("code")
+                if (code != 0) throw ApiException(code, errorMessage(code, item))
+                return item.optJSONObject("data") ?: JSONObject()
+            }
+        } catch (e: Exception) {
+            Log.w("QQContent", "request_failed module=$module method=$method type=${e.javaClass.simpleName}")
+            throw e
+        } finally {
+            Log.i("QQContent", "request_end module=$module method=$method ms=${(System.nanoTime() - started) / 1_000_000}")
         }
     }
 

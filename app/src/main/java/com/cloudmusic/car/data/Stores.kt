@@ -3,6 +3,7 @@ package com.cloudmusic.car.data
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.util.Log
 import com.cloudmusic.car.link.Codecs
 import com.paopao.music.link.EngineLink
 import com.cloudmusic.car.api.NeteaseApi
@@ -11,6 +12,9 @@ import com.cloudmusic.car.api.Playlist
 import com.cloudmusic.car.api.Profile
 import com.cloudmusic.car.api.Track
 import com.cloudmusic.car.player.PlayerHub
+import com.cloudmusic.car.api.retryContentRead
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -87,6 +91,11 @@ object AccountStore {
     private val _playlists = MutableStateFlow<List<Playlist>>(emptyList())
     val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
 
+    // Mirrored separately from data so an empty result cannot mean loading forever.
+    private val _loadState = MutableStateFlow("idle")
+    val loadState: StateFlow<String> = _loadState.asStateFlow()
+    private var refreshJob: Job? = null
+
     val likedPlaylist: Playlist? get() = _playlists.value.firstOrNull { it.isLikedSongs }
     val vipType: Int get() = _profile.value?.vipType ?: 0
 
@@ -99,10 +108,7 @@ object AccountStore {
             }
         }
         if (_loggedIn.value) {
-            scope.launch {
-                NeteaseClient.refreshIfDue()
-                refresh()
-            }
+            requestRefresh()
         }
         // 进程常驻多日：每 10 分钟看一眼是否满 12 小时（休眠时 delay 不走，所以取地址前还会再查一次）
         scope.launch {
@@ -120,21 +126,52 @@ object AccountStore {
         }
         NeteaseClient.markLoginFresh()
         _loggedIn.value = NeteaseClient.isLoggedIn
-        scope.launch { refresh() }
+        requestRefresh()
     }
 
     private fun clearAccount() {
+        refreshJob?.cancel()
+        refreshJob = null
+        _loadState.value = "idle"
         _profile.value = null
         _playlists.value = emptyList()
         _likedIds.value = emptySet()
         _loggedIn.value = false
     }
 
-    suspend fun refresh() {
-        val profile = runCatching { NeteaseApi.userAccount() }.getOrNull() ?: return
-        _profile.value = profile
-        runCatching { NeteaseApi.userPlaylists(profile.userId) }.onSuccess { _playlists.value = it }
-        runCatching { NeteaseApi.likedTrackIds(profile.userId) }.onSuccess { _likedIds.value = it }
+    fun requestRefresh() {
+        if (EngineLink.isUi) {
+            EngineLink.UiSide.fire(REFRESH)
+            return
+        }
+        if (refreshJob?.isActive == true || !_loggedIn.value) return
+        refreshJob = scope.launch {
+            _loadState.value = "loading"
+            Log.i("CloudAccount", "load_start")
+            try {
+                NeteaseClient.refreshIfDue()
+                val profile = retryContentRead { NeteaseApi.userAccount() }
+                    ?: error("账号信息暂不可用")
+                _profile.value = profile
+                _playlists.value = retryContentRead(onFailure = { attempt, error ->
+                    Log.w("CloudAccount", "playlists_failed attempt=$attempt type=${error.javaClass.simpleName}")
+                }) { NeteaseApi.userPlaylists(profile.userId) }
+                _loadState.value = "ready"
+                Log.i("CloudAccount", "load_ready playlists=${_playlists.value.size}")
+                try {
+                    _likedIds.value = retryContentRead { NeteaseApi.likedTrackIds(profile.userId) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("CloudAccount", "liked_ids_failed type=${e.javaClass.simpleName}")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _loadState.value = "error"
+                Log.w("CloudAccount", "load_failed type=${e.javaClass.simpleName}")
+            }
+        }
     }
 
     fun logout() {
@@ -172,11 +209,13 @@ object AccountStore {
     }
 
     private const val LOGIN_SUCCEEDED = "account.loginSucceeded"
+    private const val REFRESH = "account.refresh"
     private const val LOGOUT = "account.logout"
     private const val SET_LIKE = "account.setLike"
 
     /** 界面进程：登录态、资料、红心、歌单都由引擎持有，这里只收镜像。 */
     fun mirrorFromEngine() {
+        EngineLink.UiSide.mirror("account.loadState", _loadState) { it }
         EngineLink.UiSide.mirror("account.loggedIn", _loggedIn) { it.toBoolean() }
         EngineLink.UiSide.mirror("account.profile", _profile, Codecs::profile)
         EngineLink.UiSide.mirror("account.likedIds", _likedIds, Codecs::ids)
@@ -184,6 +223,8 @@ object AccountStore {
     }
 
     fun serveToUi() {
+        EngineLink.EngineSide.mirror("account.loadState", loadState) { it }
+        EngineLink.EngineSide.command(REFRESH) { EngineLink.EngineSide.onMain(::requestRefresh); null }
         EngineLink.EngineSide.mirror("account.loggedIn", loggedIn) { it.toString() }
         EngineLink.EngineSide.mirror("account.profile", profile, Codecs::profile)
         EngineLink.EngineSide.mirror("account.likedIds", likedIds, Codecs::ids)

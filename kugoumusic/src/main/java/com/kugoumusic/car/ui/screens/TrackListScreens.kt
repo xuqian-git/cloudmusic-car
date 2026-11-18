@@ -50,6 +50,7 @@ import com.kugoumusic.car.data.AccountStore
 import com.kugoumusic.car.player.PlayerHub
 import com.kugoumusic.car.ui.Nav
 import com.kugoumusic.car.ui.Route
+import com.kugoumusic.car.ui.components.AccountLoadingContent
 import com.kugoumusic.car.ui.components.Artwork
 import com.kugoumusic.car.ui.components.EmptyBox
 import com.kugoumusic.car.ui.components.Label
@@ -106,7 +107,7 @@ fun LikedScreen(nav: Nav) {
     val liked = playlists.firstOrNull { it.isLikedSongs }
     val landscape = LocalLandscape.current
     if (liked == null) {
-        EmptyBox("正在加载…")
+        AccountLoadingContent()
         return
     }
     val loader = rememberLoad("playlist.${liked.id}") { KuGouMusicApi.playlistDetail(liked.id) }
@@ -142,7 +143,7 @@ fun RecentScreen(nav: Nav) {
     val uid = profile?.userId
     val landscape = LocalLandscape.current
     if (uid == null) {
-        EmptyBox("正在加载…")
+        AccountLoadingContent()
         return
     }
     val loader = rememberLoad("recent.$uid") { KuGouMusicApi.playRecords(uid) }

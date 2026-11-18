@@ -38,6 +38,7 @@ import com.qqmusic.car.data.AccountStore
 import com.qqmusic.car.player.PlayerHub
 import com.qqmusic.car.ui.Nav
 import com.qqmusic.car.ui.Route
+import com.qqmusic.car.ui.components.AccountLoadingContent
 import com.qqmusic.car.ui.components.Artwork
 import com.qqmusic.car.ui.components.EmptyBox
 import com.qqmusic.car.ui.components.Label
@@ -106,7 +107,7 @@ fun LikedScreen(nav: Nav) {
     val liked = playlists.firstOrNull { it.isLikedSongs }
     val landscape = LocalLandscape.current
     if (liked == null) {
-        EmptyBox("正在加载…")
+        AccountLoadingContent()
         return
     }
     val loader = rememberLoad("playlist.${liked.id}") { QQMusicApi.playlistDetail(liked.id) }
@@ -142,7 +143,7 @@ fun RecentScreen(nav: Nav) {
     val uid = profile?.userId
     val landscape = LocalLandscape.current
     if (uid == null) {
-        EmptyBox("正在加载…")
+        AccountLoadingContent()
         return
     }
     val loader = rememberLoad("recent.$uid") { QQMusicApi.playRecords(uid) }
