@@ -22,6 +22,8 @@ sealed interface Route {
     data object Cloud : Route
     data object MyPlaylists : Route
     data class PlaylistPage(val id: Long, val name: String, val cover: String?) : Route
+    data class ArtistPage(val id: Long, val name: String) : Route
+    data class AlbumPage(val id: Long, val name: String, val cover: String?) : Route
 }
 
 /** 极简导航：一个一级页面（带它自己的顶部标签页）+ 二级页面栈。 */
@@ -34,6 +36,10 @@ class Nav {
     /** 「推荐」「我的」各自停在哪个标签页。 */
     var homeTab by mutableIntStateOf(0)
     var mineTab by mutableIntStateOf(0)
+
+    /** 歌单广场、新碟上架各自选中的分类，切走再回来还在。 */
+    var plazaCategory by mutableIntStateOf(0)
+    var newAlbumArea by mutableIntStateOf(0)
 
     val current: Route get() = stack.lastOrNull() ?: root
     val canGoBack: Boolean get() = nowPlayingOpen || stack.isNotEmpty() || root != Route.Home

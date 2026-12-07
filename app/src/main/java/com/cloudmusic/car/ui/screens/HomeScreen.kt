@@ -46,10 +46,14 @@ import java.util.Calendar
 /** 一级页面「推荐」：顶部标签页，下面是各个发现页。 */
 @Composable
 fun HomeRoot(nav: Nav) {
-    TabbedRoot(listOf("为你推荐", "排行榜"), nav.homeTab, { nav.homeTab = it }) { tab ->
+    val wide = LocalLandscape.current
+    TabbedRoot(listOf("为你推荐", "歌单广场", if (wide) "新碟上架" else "新碟", "排行榜", "歌手榜"), nav.homeTab, { nav.homeTab = it }) { tab ->
         when (tab) {
             0 -> ForYou(nav)
-            else -> ToplistsScreen(nav)
+            1 -> PlazaScreen(nav)
+            2 -> NewAlbumsScreen(nav)
+            3 -> ToplistsScreen(nav)
+            else -> TopArtistsScreen(nav)
         }
     }
 }

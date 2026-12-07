@@ -3,6 +3,7 @@ package com.cloudmusic.car.ui.oem
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -200,6 +201,63 @@ fun OemTrackRow(track: Track, modifier: Modifier = Modifier, playing: Boolean = 
             )
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+    }
+}
+
+/** 带序号的歌曲行（歌手热门歌曲、专辑曲目）：序号 + 歌名在左，[trailing] 靠右。 */
+@Composable
+fun OemNumberRow(
+    number: Int,
+    title: String,
+    trailing: String,
+    modifier: Modifier = Modifier,
+    playing: Boolean = false,
+    dimmed: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val c = K.colors
+    Column(modifier.pressable(onClick = onClick)) {
+        Row(Modifier.fillMaxWidth().height(77.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) {
+                if (playing) {
+                    OemIconView(OemIcon.Equalizer, 28.dp, c.green, stroke = 2.2f)
+                } else {
+                    Text("$number", color = c.faint, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Text(
+                title,
+                color = when {
+                    playing -> c.greenText
+                    dimmed -> c.faint
+                    else -> c.text
+                },
+                fontSize = 25.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 12.dp),
+            )
+            Text(
+                trailing, color = c.sub, fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End, modifier = Modifier.widthIn(max = 300.dp).padding(start = 18.dp),
+            )
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+    }
+}
+
+/** 分类小按钮：选中是白底 + 绿边。 */
+@Composable
+fun OemChip(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = K.colors
+    Box(
+        modifier
+            .height(64.dp)
+            .background(if (selected) c.selected else c.button, CircleShape)
+            .border(3.dp, if (selected) c.green else Color.Transparent, CircleShape)
+            .pressable(onClick = onClick)
+            .padding(horizontal = 28.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = c.text, fontSize = 24.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
     }
 }
 

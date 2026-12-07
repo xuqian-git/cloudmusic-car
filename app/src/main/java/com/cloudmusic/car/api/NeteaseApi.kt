@@ -120,6 +120,55 @@ object NeteaseApi {
     suspend fun toplists(): List<Playlist> =
         client.eapi("/toplist").checked().optJSONArray("list").objects().map(Playlist::parse)
 
+    // ---------- 发现：歌单广场 / 新碟 / 歌手 / 专辑（接口与 Kumone 一致，都走 eapi） ----------
+
+    /** 歌单广场里某个分类的热门歌单。 */
+    suspend fun topPlaylists(category: String, limit: Int = 60, offset: Int = 0): List<Playlist> =
+        client.eapi("/playlist/list", json("cat" to category, "order" to "hot", "limit" to limit, "offset" to offset, "total" to true))
+            .checked().optJSONArray("playlists").objects().map(Playlist::parse)
+
+    /** 精品歌单。 */
+    suspend fun highQualityPlaylists(limit: Int = 60): List<Playlist> =
+        client.eapi("/playlist/highquality/list", json("cat" to "全部", "limit" to limit, "lasttime" to 0, "total" to true))
+            .checked().optJSONArray("playlists").objects().map(Playlist::parse)
+
+    /** 新碟上架。area：ALL 全部 / ZH 华语 / EA 欧美 / KR 韩国 / JP 日本。 */
+    suspend fun newAlbums(area: String = "ALL", limit: Int = 60): List<AlbumInfo> =
+        client.eapi("/album/new", json("area" to area, "limit" to limit, "offset" to 0, "total" to true))
+            .checked().optJSONArray("albums").objects().map(AlbumInfo::parse)
+
+    class AlbumDetail(val info: AlbumInfo, val tracks: List<Track>)
+
+    suspend fun albumDetail(id: Long): AlbumDetail {
+        val resp = client.eapi("/v1/album/$id").checked()
+        val info = AlbumInfo.parse(resp.getJSONObject("album"))
+        // 专辑接口里每首歌的专辑信息常常不带封面，用专辑自己的补上
+        val tracks = Track.parseList(resp.optJSONArray("songs"), null).map {
+            if (it.album.picUrl != null) it else it.copy(album = Album(info.id, info.name, info.picUrl))
+        }
+        return AlbumDetail(info, tracks)
+    }
+
+    class ArtistDetail(val info: ArtistInfo, val hotSongs: List<Track>)
+
+    suspend fun artistDetail(id: Long): ArtistDetail {
+        val resp = client.eapi("/v1/artist/$id").checked()
+        return ArtistDetail(ArtistInfo.parse(resp.getJSONObject("artist")), Track.parseList(resp.optJSONArray("hotSongs"), null))
+    }
+
+    suspend fun artistAlbums(id: Long, limit: Int = 100): List<AlbumInfo> =
+        client.eapi("/artist/albums/$id", json("limit" to limit, "offset" to 0, "total" to true))
+            .checked().optJSONArray("hotAlbums").objects().map(AlbumInfo::parse)
+
+    /** 歌手榜。 */
+    suspend fun topArtists(limit: Int = 100): List<ArtistInfo> =
+        client.eapi("/toplist/artist", json("type" to 1, "limit" to limit, "offset" to 0, "total" to true))
+            .checked().optJSONObject("list")?.optJSONArray("artists").objects().map(ArtistInfo::parse)
+
+    /** 相似歌手（要登录）。 */
+    suspend fun similarArtists(id: Long): List<ArtistInfo> =
+        client.eapi("/discovery/simiArtist", json("artistid" to id)).checked().optJSONArray("artists").objects().map(ArtistInfo::parse)
+
     // ---------- 歌单 ----------
 
     class PlaylistDetail(val playlist: Playlist, val description: String?, val tracks: List<Track>)

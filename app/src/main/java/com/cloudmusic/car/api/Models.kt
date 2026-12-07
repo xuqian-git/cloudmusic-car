@@ -103,6 +103,45 @@ data class Playlist(
     }
 }
 
+/** 歌手卡片 / 歌手主页头部。 */
+data class ArtistInfo(val id: Long, val name: String, val picUrl: String?, val albumSize: Int, val musicSize: Int) {
+    companion object {
+        fun parse(o: JSONObject) = ArtistInfo(
+            id = o.optLong("id"),
+            name = o.optString("name"),
+            picUrl = o.optStringOrNull("picUrl") ?: o.optStringOrNull("img1v1Url") ?: o.optStringOrNull("cover") ?: o.optStringOrNull("avatar"),
+            albumSize = o.optInt("albumSize"),
+            musicSize = o.optInt("musicSize"),
+        )
+    }
+}
+
+/** 专辑卡片 / 专辑页头部。 */
+data class AlbumInfo(
+    val id: Long,
+    val name: String,
+    val picUrl: String?,
+    val artistId: Long,
+    val artistName: String,
+    val publishTime: Long,
+    val size: Int,
+) {
+    companion object {
+        fun parse(o: JSONObject): AlbumInfo {
+            val artist = o.optJSONObject("artist") ?: o.optJSONArray("artists").objects().firstOrNull()
+            return AlbumInfo(
+                id = o.optLong("id"),
+                name = o.optString("name"),
+                picUrl = o.optStringOrNull("picUrl") ?: o.optStringOrNull("cover"),
+                artistId = artist?.optLong("id") ?: 0,
+                artistName = artist?.optString("name").orEmpty(),
+                publishTime = o.optLong("publishTime"),
+                size = o.optInt("size"),
+            )
+        }
+    }
+}
+
 data class Profile(val userId: Long, val nickname: String, val avatarUrl: String?, val vipType: Int)
 
 data class LyricLine(

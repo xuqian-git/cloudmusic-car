@@ -64,6 +64,8 @@ import com.cloudmusic.car.ui.oem.OemPlayButton
 import com.cloudmusic.car.ui.oem.OemTabs
 import com.cloudmusic.car.ui.screens.CloudScreen
 import com.cloudmusic.car.ui.screens.DailyScreen
+import com.cloudmusic.car.ui.screens.AlbumScreen
+import com.cloudmusic.car.ui.screens.ArtistScreen
 import com.cloudmusic.car.ui.screens.HomeRoot
 import com.cloudmusic.car.ui.screens.LikedScreen
 import com.cloudmusic.car.ui.screens.LoginScreen
@@ -218,6 +220,8 @@ private fun Content(nav: Nav) {
             Route.MyPlaylists -> MyPlaylistsScreen(nav)
             Route.Daily -> DailyScreen(nav)
             is Route.PlaylistPage -> PlaylistScreen(nav, route)
+            is Route.ArtistPage -> ArtistScreen(nav, route)
+            is Route.AlbumPage -> AlbumScreen(nav, route)
         }
     }
 }
