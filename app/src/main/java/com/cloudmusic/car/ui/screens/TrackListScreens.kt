@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -101,7 +102,7 @@ fun PlaylistScreen(nav: Nav, route: Route.PlaylistPage) {
     TrackListPage(
         nav = nav,
         extra = if (canSubscribe) {
-            { PillButton(if (sub.on) "已收藏" else "收藏", if (sub.on) Icons.Rounded.Check else Icons.Rounded.Add, onClick = sub.flip) }
+            { m -> PillButton(if (sub.on) "已收藏" else "收藏", if (sub.on) Icons.Rounded.Check else Icons.Rounded.Add, m, compact = !LocalLandscape.current, onClick = sub.flip) }
         } else null,
         title = route.name,
         subtitle = (loader.state as? com.cloudmusic.car.ui.components.Load.Ok)?.value?.let {
@@ -209,7 +210,7 @@ private fun TrackListPage(
     subtitle: String?,
     cover: @Composable (androidx.compose.ui.unit.Dp) -> Unit,
     showBack: Boolean,
-    extra: (@Composable () -> Unit)? = null,
+    extra: (@Composable (Modifier) -> Unit)? = null,
     content: @Composable (header: @Composable (List<Track>, String, Long) -> Unit) -> Unit,
 ) {
     val c = K.colors
@@ -226,24 +227,43 @@ private fun TrackListPage(
                     Label("返回", 28.sp, c.accent)
                 }
             }
-            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(bottom = 18.dp)) {
-                cover(if (landscape) 220.dp else 230.dp)
-                Spacer(Modifier.width(30.dp))
-                Column(Modifier.weight(1f)) {
-                    Label(title, 44.sp, c.label, FontWeight.ExtraBold, maxLines = 2)
-                    if (subtitle != null) Label(subtitle, 24.sp, c.secondary)
-                    Spacer(Modifier.height(22.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                        PillButton("播放", Icons.Rounded.PlayArrow) {
-                            PlayerHub.play(tracks, source = source, sourceId = sourceId)
-                            nav.nowPlayingOpen = true
+            val play: @Composable (Modifier) -> Unit = { m ->
+                PillButton("播放", Icons.Rounded.PlayArrow, m, compact = !landscape) {
+                    PlayerHub.play(tracks, source = source, sourceId = sourceId)
+                    nav.nowPlayingOpen = true
+                }
+            }
+            val shuffle: @Composable (Modifier) -> Unit = { m ->
+                PillButton("随机", Icons.Rounded.Shuffle, m, compact = !landscape) {
+                    PlayerHub.play(tracks, shuffle = true, source = source, sourceId = sourceId)
+                    nav.nowPlayingOpen = true
+                }
+            }
+            if (landscape) {
+                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(bottom = 18.dp)) {
+                    cover(220.dp)
+                    Spacer(Modifier.width(30.dp))
+                    Column(Modifier.weight(1f)) {
+                        Label(title, 44.sp, c.label, FontWeight.ExtraBold, maxLines = 2)
+                        if (subtitle != null) Label(subtitle, 24.sp, c.secondary)
+                        Spacer(Modifier.height(22.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                            play(Modifier); shuffle(Modifier); extra?.invoke(Modifier)
                         }
-                        PillButton("随机", Icons.Rounded.Shuffle) {
-                            PlayerHub.play(tracks, shuffle = true, source = source, sourceId = sourceId)
-                            nav.nowPlayingOpen = true
-                        }
-                        extra?.invoke()
                     }
+                }
+            } else {
+                // 窄分区：封面旁边只放标题，按钮单独一排平分宽度（挤在标题下面时第三个按钮会被切掉）
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 20.dp)) {
+                    cover(168.dp)
+                    Spacer(Modifier.width(24.dp))
+                    Column(Modifier.weight(1f)) {
+                        Label(title, 38.sp, c.label, FontWeight.ExtraBold, maxLines = 2)
+                        if (subtitle != null) Label(subtitle, 23.sp, c.secondary)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    play(Modifier.weight(1f)); shuffle(Modifier.weight(1f)); extra?.invoke(Modifier.weight(1f))
                 }
             }
         }

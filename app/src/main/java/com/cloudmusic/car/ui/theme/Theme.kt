@@ -102,9 +102,12 @@ object K {
 /**
  * 主题 + 车机自适应缩放。
  *
- * 设计稿：宽版 1600×1000（2/3 分区），窄版 620×1000（1/3 分区），稿子上的 1px 就是这里的 1dp。
- * 按实际窗口像素重新算 density，各种分辨率 / DPI / 分区宽度看到的比例都和设计稿一致；
- * 比设计稿更宽或更高的窗口多出来的空间留给内容区。
+ * 按实际窗口像素重新算 density：宽版按「至少 1440 宽、1000 高」排，窄版按「至少 750 宽、1000 高」排，
+ * 多出来的空间留给内容区。
+ *
+ * 两个基准宽度是按车上实际分区配的（2560×1440 的屏，2/3 分区约 1640×1260，1/3 分区约 850×1260）：
+ * 这样两种分区算出来的缩放几乎一样（约 1.14），字和按钮一样大。早先宽版按 1600、窄版按 620，
+ * 1/3 分区比 2/3 分区大两成——一边挤、一边下面空一截（2026-12-07 用户反馈）。
  */
 @Composable
 fun CloudMusicTheme(content: @Composable () -> Unit) {
@@ -118,7 +121,7 @@ fun CloudMusicTheme(content: @Composable () -> Unit) {
         val widthPx = constraints.maxWidth.toFloat()
         val heightPx = constraints.maxHeight.toFloat()
         val wide = widthPx >= heightPx * WIDE_ASPECT
-        val (baseW, baseH) = if (wide) 1600f to 1000f else 620f to 1000f
+        val (baseW, baseH) = if (wide) 1440f to 1000f else 750f to 1000f
         val scale = min(widthPx / baseW, heightPx / baseH).coerceAtLeast(0.4f)
         val fontScale = LocalConfiguration.current.fontScale.coerceIn(0.85f, 1.3f)
         CompositionLocalProvider(

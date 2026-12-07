@@ -158,14 +158,14 @@ fun BigIcon(
 }
 
 @Composable
-fun PillButton(text: String, icon: ImageVector?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun PillButton(text: String, icon: ImageVector?, modifier: Modifier = Modifier, compact: Boolean = false, onClick: () -> Unit) {
     val c = K.colors
     Row(
         modifier
             .height(72.dp)
             .background(c.fill, RoundedCornerShape(18.dp))
             .pressable(onClick = onClick)
-            .padding(horizontal = 34.dp),
+            .padding(horizontal = if (compact) 12.dp else 34.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -173,7 +173,7 @@ fun PillButton(text: String, icon: ImageVector?, modifier: Modifier = Modifier, 
             Icon(icon, null, tint = c.accent, modifier = Modifier.size(32.dp))
             Spacer(Modifier.width(12.dp))
         }
-        Text(text, color = c.accent, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = c.accent, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
