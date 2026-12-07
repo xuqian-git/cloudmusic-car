@@ -146,7 +146,10 @@ fun RecentScreen(nav: Nav) {
         AccountLoadingContent()
         return
     }
-    val loader = rememberLoad("recent.$uid") { NeteaseApi.playRecords(uid) }
+    // 原来用的 /v1/play/record 其实是按次数排的听歌排行（现在有单独的标签页）；这里换成按时间排的，拿不到再退回去
+    val loader = rememberLoad("recent.$uid") {
+        runCatching { NeteaseApi.recentSongs() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: NeteaseApi.playRecords(uid)
+    }
     TrackListPage(
         nav = nav,
         title = "最近播放",

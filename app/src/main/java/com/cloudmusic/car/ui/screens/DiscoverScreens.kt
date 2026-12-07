@@ -121,12 +121,12 @@ private fun ChipPage(names: List<String>, selected: Int, onSelect: (Int) -> Unit
     }
 }
 
-private fun PaddingValues.start() = calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)
-private fun PaddingValues.end() = calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)
+internal fun PaddingValues.start() = calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)
+internal fun PaddingValues.end() = calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)
 
 /** 封面网格：宽版 6 列、窄版 3 列，按行懒加载（滚到才加载封面）。 */
 @Composable
-private fun <T> CoverGrid(list: List<T>, key: (T) -> Long, top: Dp = 20.dp, cell: @Composable (T, Dp) -> Unit) {
+internal fun <T> CoverGrid(list: List<T>, key: (T) -> Long, top: Dp = 20.dp, cell: @Composable (T, Dp) -> Unit) {
     val wide = LocalLandscape.current
     val columns = if (wide) 6 else 3
     val rows = remember(list, columns) { list.chunked(columns) }
@@ -154,7 +154,7 @@ private fun CellText(title: String, subtitle: String?, center: Boolean = false) 
 }
 
 @Composable
-private fun PlaylistCell(nav: Nav, p: Playlist, width: Dp) {
+internal fun PlaylistCell(nav: Nav, p: Playlist, width: Dp) {
     Column(Modifier.pressable { nav.open(Route.PlaylistPage(p.id, p.name, p.coverUrl)) }) {
         Artwork(p.coverUrl, width, corner = 22.dp, px = 400)
         CellText(p.name, null)
@@ -162,7 +162,7 @@ private fun PlaylistCell(nav: Nav, p: Playlist, width: Dp) {
 }
 
 @Composable
-private fun AlbumCell(nav: Nav, a: AlbumInfo, width: Dp, subtitle: String) {
+internal fun AlbumCell(nav: Nav, a: AlbumInfo, width: Dp, subtitle: String) {
     Column(Modifier.pressable { nav.open(Route.AlbumPage(a.id, a.name, a.picUrl)) }) {
         Artwork(a.picUrl, width, corner = 22.dp, px = 400)
         CellText(a.name, subtitle)
@@ -170,14 +170,14 @@ private fun AlbumCell(nav: Nav, a: AlbumInfo, width: Dp, subtitle: String) {
 }
 
 @Composable
-private fun ArtistCell(nav: Nav, a: ArtistInfo, width: Dp) {
+internal fun ArtistCell(nav: Nav, a: ArtistInfo, width: Dp) {
     Column(Modifier.pressable { nav.open(Route.ArtistPage(a.id, a.name)) }, horizontalAlignment = Alignment.CenterHorizontally) {
         Artwork(a.picUrl, width, corner = width / 2, px = 400)
         CellText(a.name, null, center = true)
     }
 }
 
-private fun dateText(ms: Long): String? = if (ms <= 0) null else SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(ms))
+internal fun dateText(ms: Long): String? = if (ms <= 0) null else SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(ms))
 
 // ---------- 歌手主页 ----------
 

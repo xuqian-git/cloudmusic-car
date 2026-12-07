@@ -56,6 +56,34 @@ object NeteaseApi {
         client.weapi("/v1/play/record", json("uid" to uid, "type" to 0)).checked()
             .optJSONArray("allData").objects().mapNotNull { it.optJSONObject("song")?.let(Track::parse) }
 
+    /**
+     * 真正的「最近播放」：按最后一次播放的时间排，账号下所有设备都算。
+     * （/v1/play/record 其实是按次数排的听歌排行，见 [playRanking]。）
+     */
+    suspend fun recentSongs(limit: Int = 300): List<Track> =
+        client.eapi("/play-record/song/list", json("limit" to limit)).checked()
+            .optJSONObject("data")?.optJSONArray("list").objects()
+            .mapNotNull { it.optJSONObject("data")?.let(Track::parse) }
+            .filter { it.id > 0 }.distinctBy { it.id }
+
+    class PlayRecord(val track: Track, val playCount: Int)
+
+    /** 听歌排行：本周 / 所有时间，按播放次数排。 */
+    suspend fun playRanking(uid: Long, week: Boolean): List<PlayRecord> =
+        client.eapi("/v1/play/record", json("uid" to uid, "type" to if (week) 1 else 0)).checked()
+            .optJSONArray(if (week) "weekData" else "allData").objects()
+            .mapNotNull { item -> item.optJSONObject("song")?.let { PlayRecord(Track.parse(it), item.optInt("playCount")) } }
+
+    /** 收藏的专辑。 */
+    suspend fun subscribedAlbums(limit: Int = 500): List<AlbumInfo> =
+        client.eapi("/album/sublist", json("limit" to limit, "offset" to 0, "total" to true))
+            .checked().optJSONArray("data").objects().map(AlbumInfo::parse)
+
+    /** 关注的歌手。 */
+    suspend fun subscribedArtists(limit: Int = 500): List<ArtistInfo> =
+        client.eapi("/artist/sublist", json("limit" to limit, "offset" to 0, "total" to true))
+            .checked().optJSONArray("data").objects().map(ArtistInfo::parse)
+
     class CloudDrive(val tracks: List<Track>, val usedBytes: Long, val maxBytes: Long)
 
     /** 我的音乐云盘（用户上传的歌曲）。分页拉取，最多 [maxTracks] 首。 */
@@ -263,6 +291,34 @@ object NeteaseApi {
         ).checked().optJSONObject("result")
         return result?.optJSONArray("playlists").objects().map(Playlist::parse)
     }
+
+    suspend fun searchArtists(keywords: String, limit: Int = 30): List<ArtistInfo> {
+        val result = client.eapi(
+            "/cloudsearch/pc",
+            json("s" to keywords, "type" to 100, "limit" to limit, "offset" to 0, "total" to true),
+        ).checked().optJSONObject("result")
+        return result?.optJSONArray("artists").objects().map(ArtistInfo::parse)
+    }
+
+    suspend fun searchAlbums(keywords: String, limit: Int = 40): List<AlbumInfo> {
+        val result = client.eapi(
+            "/cloudsearch/pc",
+            json("s" to keywords, "type" to 10, "limit" to limit, "offset" to 0, "total" to true),
+        ).checked().optJSONObject("result")
+        return result?.optJSONArray("albums").objects().map(AlbumInfo::parse)
+    }
+
+    /** 搜索联想：边输入边给几个可以直接点的词（歌手名、歌名、专辑名），失败就当没有。 */
+    suspend fun searchSuggest(keywords: String): List<String> = runCatching {
+        val result = client.eapi("/search/suggest/web", json("s" to keywords)).optJSONObject("result") ?: return@runCatching emptyList()
+        val artists = result.optJSONArray("artists").objects().map { it.optString("name") }
+        val songs = result.optJSONArray("songs").objects().map { song ->
+            val artist = (song.optJSONArray("artists") ?: song.optJSONArray("ar")).objects().firstOrNull()?.optString("name").orEmpty()
+            (song.optString("name") + " " + artist).trim()
+        }
+        val albums = result.optJSONArray("albums").objects().map { it.optString("name") }
+        (artists + songs + albums).filter { it.isNotBlank() }.distinct().take(8)
+    }.getOrDefault(emptyList())
 
     suspend fun searchDefaultKeyword(): String? =
         runCatching { client.eapi("/search/defaultkeyword/get").optJSONObject("data")?.optStringOrNull("showKeyword") }

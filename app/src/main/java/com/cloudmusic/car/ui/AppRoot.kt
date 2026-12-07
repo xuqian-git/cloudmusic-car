@@ -67,6 +67,9 @@ import com.cloudmusic.car.ui.screens.DailyScreen
 import com.cloudmusic.car.ui.screens.AlbumScreen
 import com.cloudmusic.car.ui.screens.ArtistScreen
 import com.cloudmusic.car.ui.screens.HomeRoot
+import com.cloudmusic.car.ui.screens.PlayRankingScreen
+import com.cloudmusic.car.ui.screens.SubscribedAlbumsScreen
+import com.cloudmusic.car.ui.screens.SubscribedArtistsScreen
 import com.cloudmusic.car.ui.screens.LikedScreen
 import com.cloudmusic.car.ui.screens.LoginScreen
 import com.cloudmusic.car.ui.screens.MyPlaylistsScreen
@@ -234,7 +237,7 @@ fun TabbedRoot(names: List<String>, selected: Int, onSelect: (Int) -> Unit, page
         OemTabs(
             names, selected,
             Modifier.fillMaxWidth().padding(start = pad.calculateStartPadding(), end = pad.calculateEndPadding(), top = pad.calculateTopPadding()),
-            gap = if (LocalLandscape.current) 52.dp else 30.dp,
+            gap = if (!LocalLandscape.current) 30.dp else if (names.size > 5) 44.dp else 52.dp,
             onSelect = onSelect,
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -248,11 +251,14 @@ private fun PaddingValues.calculateEndPadding() = calculateRightPadding(androidx
 
 @Composable
 private fun MineRoot(nav: Nav) {
-    TabbedRoot(listOf("歌单", "喜欢", "最近播放", "云盘"), nav.mineTab, { nav.mineTab = it }) { tab ->
+    TabbedRoot(listOf("歌单", "喜欢", "最近播放", "听歌排行", "收藏专辑", "关注歌手", "云盘"), nav.mineTab, { nav.mineTab = it }) { tab ->
         when (tab) {
             0 -> MyPlaylistsScreen(nav)
             1 -> LikedScreen(nav)
             2 -> RecentScreen(nav)
+            3 -> PlayRankingScreen(nav)
+            4 -> SubscribedAlbumsScreen(nav)
+            5 -> SubscribedArtistsScreen(nav)
             else -> CloudScreen(nav)
         }
     }
