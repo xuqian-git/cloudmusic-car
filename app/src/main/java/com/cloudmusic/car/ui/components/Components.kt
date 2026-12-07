@@ -101,6 +101,8 @@ fun Artwork(url: String?, size: Dp, modifier: Modifier = Modifier, corner: Dp = 
 
 @Composable
 fun LargeTitle(text: String, modifier: Modifier = Modifier) {
+    // 页面嵌在顶部标签页下面时，标签已经是标题
+    if (com.cloudmusic.car.ui.LocalInTabs.current) return
     Text(
         text,
         color = K.colors.label,

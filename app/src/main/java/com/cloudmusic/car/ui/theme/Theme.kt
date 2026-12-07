@@ -17,10 +17,38 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import kotlin.math.min
 
-/** Apple 风格的语义色（参考 iOS systemBackground / label / secondaryLabel 等）。 */
+/**
+ * 原车风配色（2026-12 重做）：悬浮面板、浅灰蓝按钮、原车绿强调，白天 / 夜间各一套。
+ *
+ * 前半段字段是新界面用的；后半段是改版前页面还在用的旧语义名，已指向新配色，等那些页面重做完再删。
+ */
 @Immutable
 data class AppColors(
     val isDark: Boolean,
+    /** 面板外面那一圈（原车是模糊壁纸，这里用纯色）。 */
+    val stage: Color,
+    val panel: Color,
+    /** 选中块：左列当前分类、分段按钮当前项。 */
+    val selected: Color,
+    /** 浅灰蓝大按钮。 */
+    val button: Color,
+    val line: Color,
+    val text: Color,
+    val sub: Color,
+    val faint: Color,
+    /** 进度条、开关的底轨。 */
+    val track: Color,
+    /** 底部播放条、卡片。 */
+    val bar: Color,
+    val segment: Color,
+    val field: Color,
+    /** 原车绿：开关、下划线、播放键。上面只放图标，不放字。 */
+    val green: Color,
+    /** 当绿色用在文字上时用这个，保证看得清。 */
+    val greenText: Color,
+    /** 上面要放白字的绿色按钮底。 */
+    val greenButton: Color,
+    // ---- 旧语义名 ----
     val background: Color,
     val sidebar: Color,
     val card: Color,
@@ -33,37 +61,37 @@ data class AppColors(
     val accent: Color,
 )
 
-private val Light = AppColors(
-    isDark = false,
-    background = Color(0xFFFFFFFF),
-    sidebar = Color(0xFFF5F5F7),
-    card = Color(0xFFFFFFFF),
-    fill = Color(0x1F787880),
-    label = Color(0xFF000000),
-    secondary = Color(0x993C3C43),
-    separator = Color(0x2E3C3C43),
-    glass = Color(0xF2FAFAFC),
-    glassBorder = Color(0xFFFFFFFF),
-    accent = Color(0xFFFA2D48),
+private val Green = Color(0xFF00B359)
+
+private fun palette(
+    isDark: Boolean, stage: Long, panel: Long, selected: Long, button: Long, line: Long, text: Long, sub: Long,
+    faint: Long, track: Long, bar: Long, segment: Long, field: Long, greenText: Long,
+) = AppColors(
+    isDark = isDark,
+    stage = Color(stage), panel = Color(panel), selected = Color(selected), button = Color(button), line = Color(line),
+    text = Color(text), sub = Color(sub), faint = Color(faint), track = Color(track), bar = Color(bar),
+    segment = Color(segment), field = Color(field),
+    green = Green, greenText = Color(greenText), greenButton = Color(0xFF00934A),
+    background = Color(panel), sidebar = Color(panel), card = Color(bar), fill = Color(button), label = Color(text),
+    secondary = Color(sub), separator = Color(line), glass = Color(bar), glassBorder = Color.Transparent,
+    accent = Color(greenText),
 )
 
-private val Dark = AppColors(
-    isDark = true,
-    background = Color(0xFF000000),
-    sidebar = Color(0xFF1C1C1E),
-    card = Color(0xFF1C1C1E),
-    fill = Color(0x3D787880),
-    label = Color(0xFFFFFFFF),
-    secondary = Color(0x99EBEBF5),
-    separator = Color(0x99545458),
-    glass = Color(0xF22A2A2E),
-    glassBorder = Color(0x1FFFFFFF),
-    accent = Color(0xFFFC3C44),
+private val Light = palette(
+    isDark = false, stage = 0xFFD5DAE4, panel = 0xFFF1F2F7, selected = 0xFFFFFFFF, button = 0xFFE0E5F0, line = 0xFFDCDFE8,
+    text = 0xFF121212, sub = 0xFF5F5F66, faint = 0xFF8A8B93, track = 0xFFDDE1EB, bar = 0xFFFFFFFF, segment = 0xFFE4E6EF,
+    field = 0xFFFFFFFF, greenText = 0xFF007A3D,
+)
+
+private val Dark = palette(
+    isDark = true, stage = 0xFF050507, panel = 0xFF0F0E14, selected = 0xFF3E3639, button = 0xFF232226, line = 0xFF26252B,
+    text = 0xFFF4F4F4, sub = 0xFFA3A2A6, faint = 0xFF6E6D72, track = 0xFF2E2D33, bar = 0xFF19191A, segment = 0xFF19191A,
+    field = 0xFF19191A, greenText = 0xFF00C864,
 )
 
 val LocalAppColors = staticCompositionLocalOf { Light }
 
-/** 是否横屏布局（侧边栏）。 */
+/** 是否宽版布局（左列导航）。窄分区（1/3 竖条）为 false，导航在底部。 */
 val LocalLandscape = staticCompositionLocalOf { true }
 
 object K {
@@ -73,28 +101,29 @@ object K {
 /**
  * 主题 + 车机自适应缩放。
  *
- * 设计稿按横屏 1280×720、竖屏 800×1280 绘制（单位即 dp）。这里按实际窗口像素重新计算 density，
- * 让不同分辨率/DPI 的车机看到的比例与设计稿一致；更宽的屏幕（如 1920×720）会得到更多横向空间。
+ * 设计稿：宽版 1600×1000（2/3 分区），窄版 620×1000（1/3 分区），稿子上的 1px 就是这里的 1dp。
+ * 按实际窗口像素重新算 density，各种分辨率 / DPI / 分区宽度看到的比例都和设计稿一致；
+ * 比设计稿更宽或更高的窗口多出来的空间留给内容区。
  */
 @Composable
 fun CloudMusicTheme(content: @Composable () -> Unit) {
     val colors = if (isSystemInDarkTheme()) Dark else Light
     val scheme = if (colors.isDark) {
-        darkColorScheme(primary = colors.accent, background = colors.background, surface = colors.background)
+        darkColorScheme(primary = colors.accent, background = colors.panel, surface = colors.panel)
     } else {
-        lightColorScheme(primary = colors.accent, background = colors.background, surface = colors.background)
+        lightColorScheme(primary = colors.accent, background = colors.panel, surface = colors.panel)
     }
     BoxWithConstraints {
         val widthPx = constraints.maxWidth.toFloat()
         val heightPx = constraints.maxHeight.toFloat()
-        val landscape = widthPx >= heightPx
-        val (baseW, baseH) = if (landscape) 1280f to 720f else 800f to 1280f
-        val scale = min(widthPx / baseW, heightPx / baseH).coerceAtLeast(0.5f)
+        val wide = widthPx >= heightPx * WIDE_ASPECT
+        val (baseW, baseH) = if (wide) 1600f to 1000f else 620f to 1000f
+        val scale = min(widthPx / baseW, heightPx / baseH).coerceAtLeast(0.4f)
         val fontScale = LocalConfiguration.current.fontScale.coerceIn(0.85f, 1.3f)
         CompositionLocalProvider(
             LocalDensity provides Density(scale, fontScale),
             LocalAppColors provides colors,
-            LocalLandscape provides landscape,
+            LocalLandscape provides wide,
         ) {
             MaterialTheme(colorScheme = scheme) {
                 // 去掉 Material 默认的固定行高，大字号多行文本才不会重叠
@@ -103,3 +132,6 @@ fun CloudMusicTheme(content: @Composable () -> Unit) {
         }
     }
 }
+
+/** 宽高比到这个值才用左列导航的宽版，再窄就用底部导航的窄版。 */
+private const val WIDE_ASPECT = 1.15f

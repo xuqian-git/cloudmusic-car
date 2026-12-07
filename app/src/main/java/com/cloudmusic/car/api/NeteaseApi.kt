@@ -90,6 +90,11 @@ object NeteaseApi {
         client.weapi("/personalized/playlist", json("limit" to limit, "total" to true, "n" to 1000))
             .checked().optJSONArray("result").objects().map(Playlist::parse)
 
+    /** 首页「推荐新歌」。 */
+    suspend fun personalizedNewSongs(limit: Int = 10): List<Track> =
+        client.weapi("/personalized/newsong", json("type" to "recommend", "limit" to limit, "areaId" to 0))
+            .checked().optJSONArray("result").objects().mapNotNull { it.optJSONObject("song")?.let { song -> Track.parse(song) } }
+
     suspend fun dailySongs(): List<Track> {
         val data = client.weapi("/v3/discovery/recommend/songs").checked().optJSONObject("data") ?: return emptyList()
         return Track.parseList(data.optJSONArray("dailySongs"), data.optJSONArray("privileges"))

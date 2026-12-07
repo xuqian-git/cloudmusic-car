@@ -26,8 +26,11 @@ class MainActivity : ComponentActivity() {
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
+        // 只在独立调试包里有用：带 --ez guest true 启动可以不登录直接看界面（联调版式用）
+        val guest = intent.getBooleanExtra("guest", false) &&
+            (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
         setContent {
-            CloudMusicTheme { AppRoot() }
+            CloudMusicTheme { AppRoot(guest = guest) }
         }
     }
 
