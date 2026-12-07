@@ -62,6 +62,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import kotlinx.coroutines.delay
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import kotlinx.coroutines.launch
 import com.cloudmusic.car.ui.components.glass
 import com.cloudmusic.car.ui.LocalBottomInset
@@ -88,8 +90,19 @@ import androidx.compose.ui.geometry.Size
 @Composable
 fun PlaylistScreen(nav: Nav, route: Route.PlaylistPage) {
     val loader = rememberLoad("playlist.${route.id}") { NeteaseApi.playlistDetail(route.id) }
+    val detail = (loader.state as? com.cloudmusic.car.ui.components.Load.Ok)?.value
+    val profile by AccountStore.profile.collectAsState()
+    val sub = rememberToggle("playlist.${route.id}", detail?.subscribed, "已收藏歌单", "已取消收藏", listOf("playlist.${route.id}")) {
+        NeteaseApi.subscribePlaylist(route.id, it)
+        AccountStore.requestRefresh()
+    }
+    // 自己建的歌单没有「收藏」
+    val canSubscribe = detail != null && detail.playlist.creatorId != profile?.userId
     TrackListPage(
         nav = nav,
+        extra = if (canSubscribe) {
+            { PillButton(if (sub.on) "已收藏" else "收藏", if (sub.on) Icons.Rounded.Check else Icons.Rounded.Add, onClick = sub.flip) }
+        } else null,
         title = route.name,
         subtitle = (loader.state as? com.cloudmusic.car.ui.components.Load.Ok)?.value?.let {
             listOfNotNull(it.playlist.creatorName.takeIf(String::isNotEmpty), "${it.tracks.size} 首").joinToString(" · ")
@@ -196,6 +209,7 @@ private fun TrackListPage(
     subtitle: String?,
     cover: @Composable (androidx.compose.ui.unit.Dp) -> Unit,
     showBack: Boolean,
+    extra: (@Composable () -> Unit)? = null,
     content: @Composable (header: @Composable (List<Track>, String, Long) -> Unit) -> Unit,
 ) {
     val c = K.colors
@@ -228,6 +242,7 @@ private fun TrackListPage(
                             PlayerHub.play(tracks, shuffle = true, source = source, sourceId = sourceId)
                             nav.nowPlayingOpen = true
                         }
+                        extra?.invoke()
                     }
                 }
             }

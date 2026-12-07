@@ -3,6 +3,7 @@ package com.cloudmusic.car.player
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.cloudmusic.car.MainActivity
@@ -17,6 +18,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 /** 媒体会话服务：提供系统通知栏 / 锁屏 / 车机媒体中心的播放控制。 */
 class PlaybackService : MediaSessionService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -29,7 +31,14 @@ class PlaybackService : MediaSessionService() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, PlayerHub.player)
+        // 方向盘 / 通知栏的上一首、下一首也走 PlayerHub：单曲循环时照样能切，开了「手动切歌也淡入淡出」时一样叠
+        val sessionPlayer = object : ForwardingPlayer(PlayerHub.player) {
+            override fun seekToNext() = PlayerHub.next()
+            override fun seekToNextMediaItem() = PlayerHub.next()
+            override fun seekToPrevious() = PlayerHub.previous()
+            override fun seekToPreviousMediaItem() = PlayerHub.previous()
+        }
+        session = MediaSession.Builder(this, sessionPlayer)
             .setSessionActivity(openApp)
             .build()
         scope.launch {

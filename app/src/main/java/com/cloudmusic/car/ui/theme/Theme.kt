@@ -61,7 +61,8 @@ data class AppColors(
     val accent: Color,
 )
 
-private val Green = Color(0xFF00B359)
+// 主题色：网易云红。字段名还叫 green，是从原车绿改过来的，全工程都在用，不值得为改名动一遍
+private val Green = Color(0xFFEC4141)
 
 private fun palette(
     isDark: Boolean, stage: Long, panel: Long, selected: Long, button: Long, line: Long, text: Long, sub: Long,
@@ -71,7 +72,7 @@ private fun palette(
     stage = Color(stage), panel = Color(panel), selected = Color(selected), button = Color(button), line = Color(line),
     text = Color(text), sub = Color(sub), faint = Color(faint), track = Color(track), bar = Color(bar),
     segment = Color(segment), field = Color(field),
-    green = Green, greenText = Color(greenText), greenButton = Color(0xFF00934A),
+    green = Green, greenText = Color(greenText), greenButton = Color(0xFFD83A3A),
     background = Color(panel), sidebar = Color(panel), card = Color(bar), fill = Color(button), label = Color(text),
     secondary = Color(sub), separator = Color(line), glass = Color(bar), glassBorder = Color.Transparent,
     accent = Color(greenText),
@@ -80,13 +81,13 @@ private fun palette(
 private val Light = palette(
     isDark = false, stage = 0xFFD5DAE4, panel = 0xFFF1F2F7, selected = 0xFFFFFFFF, button = 0xFFE0E5F0, line = 0xFFDCDFE8,
     text = 0xFF121212, sub = 0xFF5F5F66, faint = 0xFF8A8B93, track = 0xFFDDE1EB, bar = 0xFFFFFFFF, segment = 0xFFE4E6EF,
-    field = 0xFFFFFFFF, greenText = 0xFF007A3D,
+    field = 0xFFFFFFFF, greenText = 0xFFCF2F2F,
 )
 
 private val Dark = palette(
     isDark = true, stage = 0xFF050507, panel = 0xFF0F0E14, selected = 0xFF3E3639, button = 0xFF232226, line = 0xFF26252B,
     text = 0xFFF4F4F4, sub = 0xFFA3A2A6, faint = 0xFF6E6D72, track = 0xFF2E2D33, bar = 0xFF19191A, segment = 0xFF19191A,
-    field = 0xFF19191A, greenText = 0xFF00C864,
+    field = 0xFF19191A, greenText = 0xFFFF6464,
 )
 
 val LocalAppColors = staticCompositionLocalOf { Light }

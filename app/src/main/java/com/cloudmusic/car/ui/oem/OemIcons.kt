@@ -109,6 +109,10 @@ enum class OemIcon(internal val solid: Boolean = false, internal val draw: Path.
         addArc(RectF(4.5f, 4.5f, 19.5f, 19.5f), -50f, 300f)
         moveTo(15f, 4.5f); lineTo(19.2f, 4.9f); lineTo(18.8f, 9.1f)
     }),
+    /** 「更多」三个点。 */
+    More(solid = true, draw = {
+        addCircle(5f, 12f, 1.9f, Path.Direction.CW); addCircle(12f, 12f, 1.9f, Path.Direction.CW); addCircle(19f, 12f, 1.9f, Path.Direction.CW)
+    }),
     /** 按钮右下角的小三角：点了会进下一级。 */
     Corner(solid = true, draw = { moveTo(21f, 7f); lineTo(21f, 21f); lineTo(7f, 21f); close() }),
     Play(solid = true, draw = { moveTo(7.5f, 4.5f); lineTo(7.5f, 19.5f); lineTo(20f, 12f); close() }),

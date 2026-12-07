@@ -33,9 +33,13 @@ class Nav {
     val stack = mutableStateListOf<Route>()
     var nowPlayingOpen by mutableStateOf(false)
 
+    /** 正开着操作面板的那首歌。 */
+    var sheetTrack by mutableStateOf<com.cloudmusic.car.api.Track?>(null)
+
     /** 「推荐」「我的」各自停在哪个标签页。 */
     var homeTab by mutableIntStateOf(0)
     var mineTab by mutableIntStateOf(0)
+    var effectsTab by mutableIntStateOf(0)
 
     /** 歌单广场、新碟上架各自选中的分类，切走再回来还在。 */
     var plazaCategory by mutableIntStateOf(0)

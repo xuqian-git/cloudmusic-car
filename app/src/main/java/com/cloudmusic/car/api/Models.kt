@@ -104,7 +104,7 @@ data class Playlist(
 }
 
 /** 歌手卡片 / 歌手主页头部。 */
-data class ArtistInfo(val id: Long, val name: String, val picUrl: String?, val albumSize: Int, val musicSize: Int) {
+data class ArtistInfo(val id: Long, val name: String, val picUrl: String?, val albumSize: Int, val musicSize: Int, val followed: Boolean = false) {
     companion object {
         fun parse(o: JSONObject) = ArtistInfo(
             id = o.optLong("id"),
@@ -112,6 +112,7 @@ data class ArtistInfo(val id: Long, val name: String, val picUrl: String?, val a
             picUrl = o.optStringOrNull("picUrl") ?: o.optStringOrNull("img1v1Url") ?: o.optStringOrNull("cover") ?: o.optStringOrNull("avatar"),
             albumSize = o.optInt("albumSize"),
             musicSize = o.optInt("musicSize"),
+            followed = o.optBoolean("followed"),
         )
     }
 }

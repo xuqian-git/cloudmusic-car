@@ -66,6 +66,7 @@ import com.cloudmusic.car.ui.screens.CloudScreen
 import com.cloudmusic.car.ui.screens.DailyScreen
 import com.cloudmusic.car.ui.screens.AlbumScreen
 import com.cloudmusic.car.ui.screens.ArtistScreen
+import com.cloudmusic.car.ui.screens.EffectsRoot
 import com.cloudmusic.car.ui.screens.HomeRoot
 import com.cloudmusic.car.ui.screens.PlayRankingScreen
 import com.cloudmusic.car.ui.screens.SubscribedAlbumsScreen
@@ -90,19 +91,22 @@ val LocalBottomInset = staticCompositionLocalOf { 16.dp }
 val LocalInTabs = staticCompositionLocalOf { false }
 
 @Composable
-fun AppRoot(embedded: Boolean = false, guest: Boolean = false) {
+fun AppRoot(embedded: Boolean = false, guest: Boolean = false, openPlayer: Boolean = false, forceLogin: Boolean = false) {
     val loggedIn by AccountStore.loggedIn.collectAsState()
     val c = K.colors
     val wide = LocalLandscape.current
     val inset = if (embedded) Modifier else Modifier.windowInsetsPadding(WindowInsets.systemBars)
     Box(Modifier.fillMaxSize().background(c.stage)) {
-        if (!loggedIn && !guest) {
+        if (forceLogin || (!loggedIn && !guest)) {
             Box(inset.fillMaxSize().padding(if (wide) 24.dp else 16.dp).clip(RoundedCornerShape(36.dp)).background(c.panel)) { LoginScreen() }
         } else {
-            val nav = remember { Nav() }
+            // 有上次听的歌就直接开播放页（歌词）；第一次用还没有歌，停在首页
+            val nav = remember { Nav().apply { nowPlayingOpen = openPlayer && PlayerHub.current.value != null } }
             BackHandler(enabled = nav.canGoBack) { nav.back() }
-            Box(inset) {
-                if (wide) WideShell(nav) else NarrowShell(nav)
+            CompositionLocalProvider(LocalTrackMenu provides { nav.sheetTrack = it }) {
+                Box(inset) {
+                    if (wide) WideShell(nav) else NarrowShell(nav)
+                }
             }
             AnimatedVisibility(
                 visible = nav.nowPlayingOpen,
@@ -111,6 +115,12 @@ fun AppRoot(embedded: Boolean = false, guest: Boolean = false) {
             ) {
                 // 播放页沿用以前的沉浸样式（与 QQ / 酷狗共用），自己处理系统栏留白
                 NowPlayingScreen(onClose = { nav.nowPlayingOpen = false })
+            }
+            AnimatedVisibility(visible = nav.sheetTrack != null, enter = fadeIn(), exit = fadeOut()) {
+                // 关的时候面板还要淡出一会儿，留住最后那首歌
+                val shown = remember { mutableStateOf(nav.sheetTrack) }
+                nav.sheetTrack?.let { shown.value = it }
+                shown.value?.let { TrackSheet(nav, it) { nav.sheetTrack = null } }
             }
         }
         StatusHost()
@@ -143,7 +153,7 @@ private fun WideShell(nav: Nav) {
             Row(Modifier.padding(bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 OemCircleButton(OemIcon.Back, "返回", enabled = nav.canGoBack) { nav.back() }
                 Text(
-                    "云音乐", color = c.sub, fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End,
+                    "网易云音乐", color = c.sub, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End,
                     modifier = Modifier.weight(1f).padding(end = 8.dp),
                 )
             }
@@ -214,7 +224,7 @@ private fun Content(nav: Nav) {
             Route.Home -> HomeRoot(nav)
             Route.Mine -> MineRoot(nav)
             Route.Search -> SearchScreen(nav)
-            Route.Effects -> ComingSoon("音效和歌曲衔接还在做")
+            Route.Effects -> EffectsRoot(nav)
             Route.Settings -> SettingsScreen(nav)
             Route.Toplists -> ToplistsScreen(nav)
             Route.Liked -> LikedScreen(nav)
@@ -261,13 +271,6 @@ private fun MineRoot(nav: Nav) {
             5 -> SubscribedArtistsScreen(nav)
             else -> CloudScreen(nav)
         }
-    }
-}
-
-@Composable
-private fun ComingSoon(text: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text, color = K.colors.sub, fontSize = 26.sp)
     }
 }
 
@@ -346,6 +349,7 @@ private fun PlayerBar(nav: Nav) {
         OemIconButton(OemIcon.Heart, if (isLiked) "取消喜欢" else "喜欢", tint = if (isLiked) c.green else c.text, filled = isLiked) {
             AccountStore.toggleLike(t, PlayerHub::toast)
         }
+        OemIconButton(OemIcon.More, "更多", tint = c.sub) { nav.sheetTrack = t }
         Column(Modifier.weight(1f).pressable(onClick = open).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 val clock by remember { derivedStateOf { formatDuration(position.longValue) + " / " + formatDuration(duration.longValue) } }

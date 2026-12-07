@@ -27,6 +27,20 @@ object NeteaseApi {
         return resp.optInt("code") to resp.optString("message")
     }
 
+    /** 发登录验证码。走网页接口，带上「这是给登录用的」标记。 */
+    suspend fun sendSmsCode(phone: String) {
+        client.api("/sms/captcha/sent", mapOf("ctcode" to "86", "cellphone" to phone, "secrete" to "music_middleuser_pclogin")).checked()
+    }
+
+    /** 手机号 + 验证码登录；凭据随 Set-Cookie 下发。 */
+    suspend fun loginCellphone(phone: String, captcha: String) {
+        client.api(
+            "/w/login/cellphone",
+            mapOf("type" to "1", "https" to "true", "phone" to phone, "countrycode" to "86", "captcha" to captcha, "remember" to "true"),
+        ).checked()
+        if (!client.isLoggedIn) throw ApiException(-1, "登录失败，请重试")
+    }
+
     suspend fun logout() {
         runCatching { client.weapi("/logout") }
         client.clearAuthCookies()
@@ -199,7 +213,38 @@ object NeteaseApi {
 
     // ---------- 歌单 ----------
 
-    class PlaylistDetail(val playlist: Playlist, val description: String?, val tracks: List<Track>)
+    class PlaylistDetail(val playlist: Playlist, val description: String?, val tracks: List<Track>, val subscribed: Boolean = false)
+
+    // ---------- 收藏 / 关注 / 加歌 ----------
+
+    suspend fun subscribePlaylist(id: Long, on: Boolean) {
+        client.eapi("/playlist/${if (on) "subscribe" else "unsubscribe"}", json("id" to id)).checked()
+    }
+
+    suspend fun subscribeAlbum(id: Long, on: Boolean) {
+        client.eapi("/album/${if (on) "sub" else "unsub"}", json("id" to id)).checked()
+    }
+
+    /** 这张专辑收藏了没有（专辑详情里不带，要另问）。 */
+    suspend fun albumSubscribed(id: Long): Boolean =
+        client.eapi("/album/detail/dynamic", json("id" to id)).checked().optBoolean("isSub")
+
+    /** 关注走网页接口：走加密接口关注会被拒（-460）。 */
+    suspend fun followArtist(id: Long, on: Boolean) {
+        client.api("/artist/${if (on) "sub" else "unsub"}", mapOf("artistId" to id.toString(), "artistIds" to "[$id]")).checked()
+    }
+
+    /** 把歌加进自己的歌单。@return false 表示歌单里已经有了。 */
+    suspend fun addToPlaylist(playlistId: Long, trackId: Long): Boolean {
+        val resp = client.eapi(
+            "/playlist/manipulate/tracks",
+            json("op" to "add", "pid" to playlistId, "trackIds" to "[$trackId]", "imme" to "true"),
+        )
+        // 502：歌单里已有这首
+        if (resp.optInt("code", 200) == 502) return false
+        resp.checked()
+        return true
+    }
 
     /** 歌单详情。/v6/playlist/detail 只带第一页歌曲，其余按 trackIds 分批补全（最多 [maxTracks] 首）。 */
     suspend fun playlistDetail(id: Long, maxTracks: Int = 3000): PlaylistDetail {
@@ -211,7 +256,7 @@ object NeteaseApi {
         for (chunk in remaining.chunked(500)) {
             tracks += runCatching { songDetails(chunk) }.getOrNull() ?: break
         }
-        return PlaylistDetail(Playlist.parse(p), p.optStringOrNull("description"), tracks)
+        return PlaylistDetail(Playlist.parse(p), p.optStringOrNull("description"), tracks, p.optBoolean("subscribed"))
     }
 
     suspend fun songDetails(ids: List<Long>): List<Track> {

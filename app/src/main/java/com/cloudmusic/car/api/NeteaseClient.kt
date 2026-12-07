@@ -195,6 +195,14 @@ object NeteaseClient {
     }
 
     /**
+     * 不加密的网页接口（/api/...）。关注歌手、手机号登录走加密接口会被风控拒掉（-460），只能走这条。
+     * 登录成功时服务器用 Set-Cookie 下发凭据，[post] 会收下。
+     */
+    suspend fun api(path: String, form: Map<String, String>): JSONObject = withContext(Dispatchers.IO) {
+        post("https://music.163.com/api$path", form, emptyMap())
+    }
+
+    /**
      * 界面进程不持有 Cookie：请求整份交给 :music 里的引擎发，Cookie、续签、退登都只在那边发生。
      * 引擎报的业务码原样还原成 [ApiException]，界面里的错误提示不变。
      */

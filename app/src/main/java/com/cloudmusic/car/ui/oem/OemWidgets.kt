@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cloudmusic.car.api.Track
 import com.cloudmusic.car.ui.components.Artwork
+import com.cloudmusic.car.ui.LocalTrackMenu
 import com.cloudmusic.car.ui.components.pressable
 import com.cloudmusic.car.ui.theme.K
 
@@ -176,12 +177,22 @@ fun OemPlayButton(playing: Boolean, size: Dp, modifier: Modifier = Modifier, onC
     }
 }
 
+/** 歌曲行最左边的「⋯」：打开这首歌的操作面板（喜欢 / 加歌单 / 歌手 / 专辑）。放左边是因为驾驶员在左。 */
+@Composable
+fun OemMoreButton(track: Track, modifier: Modifier = Modifier) {
+    val open = LocalTrackMenu.current
+    Box(modifier.size(64.dp, 72.dp).pressable { open(track) }.padding(end = 8.dp), contentAlignment = Alignment.Center) {
+        OemIconView(OemIcon.More, 32.dp, K.colors.sub, description = "更多")
+    }
+}
+
 /** 紧凑歌曲行：小封面 + 歌名在左，歌手靠右。 */
 @Composable
 fun OemTrackRow(track: Track, modifier: Modifier = Modifier, playing: Boolean = false, dimmed: Boolean = false, onClick: () -> Unit) {
     val c = K.colors
     Column(modifier.pressable(onClick = onClick)) {
         Row(Modifier.fillMaxWidth().height(77.dp), verticalAlignment = Alignment.CenterVertically) {
+            OemMoreButton(track)
             Artwork(track.album.picUrl, 56.dp, corner = 12.dp, px = 160)
             Spacer(Modifier.width(18.dp))
             Text(
@@ -213,11 +224,13 @@ fun OemNumberRow(
     modifier: Modifier = Modifier,
     playing: Boolean = false,
     dimmed: Boolean = false,
+    track: Track? = null,
     onClick: () -> Unit,
 ) {
     val c = K.colors
     Column(modifier.pressable(onClick = onClick)) {
         Row(Modifier.fillMaxWidth().height(77.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (track != null) OemMoreButton(track)
             Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) {
                 if (playing) {
                     OemIconView(OemIcon.Equalizer, 28.dp, c.green, stroke = 2.2f)

@@ -14,8 +14,8 @@ android {
         applicationId = "com.cloudmusic.car"
         minSdk = 28
         targetSdk = 35
-        versionCode = 26
-        versionName = "1.0.25"
+        versionCode = 200
+        versionName = "2.0.0"
     }
 
     // 正式签名：读取工程根目录的 keystore.properties（不入库）；缺失时回退到 debug 签名

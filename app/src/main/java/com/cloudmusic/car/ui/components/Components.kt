@@ -197,6 +197,7 @@ fun TrackRow(
                 .pressable(onClick = onClick),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            com.cloudmusic.car.ui.oem.OemMoreButton(track)
             if (index != null) {
                 Box(Modifier.width(56.dp), contentAlignment = Alignment.CenterStart) {
                     if (playing) {
@@ -231,7 +232,7 @@ fun TrackRow(
         Box(
             Modifier
                 .fillMaxWidth()
-                .padding(start = if (index != null) 158.dp else 102.dp)
+                .padding(start = if (index != null) 222.dp else 166.dp)
                 .height(1.dp)
                 .background(c.separator),
         )

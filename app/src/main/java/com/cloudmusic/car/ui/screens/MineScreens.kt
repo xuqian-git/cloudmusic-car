@@ -45,6 +45,7 @@ import com.cloudmusic.car.ui.components.rememberLoad
 import com.cloudmusic.car.ui.oem.OemButton
 import com.cloudmusic.car.ui.oem.OemIcon
 import com.cloudmusic.car.ui.oem.OemIconView
+import com.cloudmusic.car.ui.oem.OemMoreButton
 import com.cloudmusic.car.ui.oem.OemSegmented
 import com.cloudmusic.car.ui.pagePadding
 import com.cloudmusic.car.ui.theme.K
@@ -101,6 +102,7 @@ fun PlayRankingScreen(nav: Nav) {
                             val playing = t.id == current?.id
                             Column(Modifier.fillMaxWidth().pressable { PlayerHub.play(tracks, start = t, source = "听歌排行") }) {
                                 Row(Modifier.fillMaxWidth().height(76.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    OemMoreButton(t)
                                     Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
                                         if (playing) {
                                             OemIconView(OemIcon.Equalizer, 28.dp, c.green, stroke = 2.2f)

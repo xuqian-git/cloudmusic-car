@@ -19,6 +19,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.cloudmusic.car.ui.components.MemoryCache
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -179,6 +183,49 @@ internal fun ArtistCell(nav: Nav, a: ArtistInfo, width: Dp) {
 
 internal fun dateText(ms: Long): String? = if (ms <= 0) null else SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(ms))
 
+// ---------- 收藏 / 关注 ----------
+
+internal class Toggle(val on: Boolean, val flip: () -> Unit)
+
+/**
+ * 收藏 / 关注这类开关：点了先变，接口失败再变回去。
+ * @param server 服务器说的当前状态（还没拿到是 null）
+ * @param invalidate 成功后要作废的页面缓存，下次进去重新拉
+ */
+@Composable
+internal fun rememberToggle(
+    key: String,
+    server: Boolean?,
+    onText: String,
+    offText: String,
+    invalidate: List<String>,
+    action: suspend (Boolean) -> Unit,
+): Toggle {
+    val scope = rememberCoroutineScope()
+    val loggedIn by AccountStore.loggedIn.collectAsState()
+    var local by remember(key) { mutableStateOf<Boolean?>(null) }
+    val on = local ?: server ?: false
+    return Toggle(on) {
+        if (!loggedIn) {
+            PlayerHub.toast("登录后才能用")
+        } else {
+            val target = !on
+            local = target
+            scope.launch {
+                runCatching { action(target) }
+                    .onSuccess {
+                        PlayerHub.toast(if (target) onText else offText)
+                        invalidate.forEach { MemoryCache.map.remove(it) }
+                    }
+                    .onFailure {
+                        local = !target
+                        PlayerHub.toast(it.message ?: "操作失败，稍后再试")
+                    }
+            }
+        }
+    }
+}
+
 // ---------- 歌手主页 ----------
 
 @Composable
@@ -196,6 +243,15 @@ fun ArtistScreen(nav: Nav, route: Route.ArtistPage) {
             nav.nowPlayingOpen = true
         }
     }
+    val follow = rememberToggle("artist.${route.id}", info?.followed, "已关注", "已取消关注", listOf("artist.${route.id}", "mine.artists")) {
+        NeteaseApi.followArtist(route.id, it)
+    }
+    val followButton: @Composable (Modifier) -> Unit = { m ->
+        OemButton(
+            if (follow.on) "已关注" else "关注", m, icon = if (follow.on) OemIcon.Check else OemIcon.Plus,
+            iconTint = if (follow.on) c.green else null, onClick = follow.flip,
+        )
+    }
     Column(
         Modifier.fillMaxSize().padding(start = pad.start(), end = pad.end(), top = pad.calculateTopPadding()),
         verticalArrangement = Arrangement.spacedBy(if (wide) 18.dp else 14.dp),
@@ -203,7 +259,10 @@ fun ArtistScreen(nav: Nav, route: Route.ArtistPage) {
         // 驾驶员在左：按钮放左边，名字和头像靠右
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             if (!wide) OemCircleButton(OemIcon.Back, "返回") { nav.back() }
-            if (wide) OemButton("播放热门", icon = OemIcon.Play, primary = true, onClick = playHot)
+            if (wide) {
+                OemButton("播放热门", icon = OemIcon.Play, primary = true, onClick = playHot)
+                followButton(Modifier)
+            }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     route.name, color = c.text, fontSize = if (wide) 46.sp else 36.sp, fontWeight = FontWeight.Bold,
@@ -213,7 +272,12 @@ fun ArtistScreen(nav: Nav, route: Route.ArtistPage) {
             }
             Artwork(info?.picUrl, if (wide) 132.dp else 96.dp, corner = if (wide) 66.dp else 48.dp, px = 400)
         }
-        if (!wide) OemButton("播放热门", Modifier.fillMaxWidth(), icon = OemIcon.Play, primary = true, onClick = playHot)
+        if (!wide) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                OemButton("播放热门", Modifier.weight(1.4f), icon = OemIcon.Play, primary = true, horizontalPadding = 10.dp, onClick = playHot)
+                followButton(Modifier.weight(1f))
+            }
+        }
         OemTabs(listOf("热门歌曲", "全部专辑", "相似歌手"), tab, Modifier.fillMaxWidth(), gap = if (wide) 52.dp else 30.dp) { tab = it }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
@@ -250,7 +314,7 @@ private fun SongRows(tracks: List<Track>, source: String, columns: Int, sourceId
             OemGridRow(row, columns, 36.dp) { index, _ ->
                 val t = tracks[index]
                 val reason = AccountStore.unplayableReason(t)
-                OemNumberRow(index + 1, t.name, trailing(t), playing = t.id == current?.id, dimmed = reason != null) {
+                OemNumberRow(index + 1, t.name, trailing(t), playing = t.id == current?.id, dimmed = reason != null, track = t) {
                     if (reason != null) PlayerHub.toast(reason) else PlayerHub.play(tracks, start = t, source = source, sourceId = sourceId)
                 }
             }
@@ -274,6 +338,12 @@ fun AlbumScreen(nav: Nav, route: Route.AlbumPage) {
             nav.nowPlayingOpen = true
         }
     }
+    val loggedIn by AccountStore.loggedIn.collectAsState()
+    val subLoad = rememberLoad("album.sub.${route.id}.$loggedIn") { if (loggedIn) NeteaseApi.albumSubscribed(route.id) else false }
+    val sub = rememberToggle(
+        "album.${route.id}", (subLoad.state as? Load.Ok)?.value, "已收藏专辑", "已取消收藏",
+        listOf("album.sub.${route.id}.true", "mine.albums"),
+    ) { NeteaseApi.subscribeAlbum(route.id, it) }
     val meta: @Composable () -> Unit = {
         val info = detail?.info
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -295,7 +365,13 @@ fun AlbumScreen(nav: Nav, route: Route.AlbumPage) {
             Column(Modifier.width(340.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Artwork(detail?.info?.picUrl ?: route.cover, 340.dp, corner = 30.dp, px = 800)
                 OemButton("播放全部", Modifier.fillMaxWidth(), icon = OemIcon.Play, primary = true, height = 80.dp) { play(false) }
-                OemButton("随机播放", Modifier.fillMaxWidth(), icon = OemIcon.Shuffle) { play(true) }
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    OemButton("随机", Modifier.weight(1f), icon = OemIcon.Shuffle, horizontalPadding = 10.dp) { play(true) }
+                    OemButton(
+                        if (sub.on) "已收藏" else "收藏", Modifier.weight(1f), icon = if (sub.on) OemIcon.Check else OemIcon.Plus,
+                        horizontalPadding = 10.dp, iconTint = if (sub.on) c.green else null, onClick = sub.flip,
+                    )
+                }
             }
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -321,8 +397,12 @@ fun AlbumScreen(nav: Nav, route: Route.AlbumPage) {
                             Artwork(detail?.info?.picUrl ?: route.cover, 132.dp, corner = 22.dp, px = 400)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            OemButton("播放全部", Modifier.weight(1f), icon = OemIcon.Play, primary = true, horizontalPadding = 10.dp) { play(false) }
-                            OemButton("随机播放", Modifier.weight(1f), icon = OemIcon.Shuffle, horizontalPadding = 10.dp) { play(true) }
+                            OemButton("播放全部", Modifier.weight(1.3f), icon = OemIcon.Play, primary = true, horizontalPadding = 10.dp) { play(false) }
+                            OemButton("随机", Modifier.weight(1f), icon = OemIcon.Shuffle, horizontalPadding = 10.dp) { play(true) }
+                            OemButton(
+                                if (sub.on) "已收藏" else "收藏", Modifier.weight(1f), icon = if (sub.on) OemIcon.Check else OemIcon.Plus,
+                                horizontalPadding = 10.dp, iconTint = if (sub.on) c.green else null, onClick = sub.flip,
+                            )
                         }
                     }
                 }
