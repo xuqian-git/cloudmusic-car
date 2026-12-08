@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -62,6 +63,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import kotlinx.coroutines.delay
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import kotlinx.coroutines.launch
 import com.qqmusic.car.ui.components.glass
 import com.qqmusic.car.ui.LocalBottomInset
@@ -88,8 +91,20 @@ import androidx.compose.ui.geometry.Size
 @Composable
 fun PlaylistScreen(nav: Nav, route: Route.PlaylistPage) {
     val loader = rememberLoad("playlist.${route.id}") { QQMusicApi.playlistDetail(route.id) }
+    val detail = (loader.state as? com.qqmusic.car.ui.components.Load.Ok)?.value
+    val profile by AccountStore.profile.collectAsState()
+    val sub = rememberToggle("playlist.${route.id}", detail?.subscribed, "已收藏歌单", "已取消收藏", listOf("playlist.${route.id}")) {
+        QQMusicApi.subscribePlaylist(route.id, it)
+        AccountStore.requestRefresh()
+    }
+    // 自己建的歌单没有「收藏」
+    // 排行榜（specialType -1）和「我喜欢」不是能收藏的歌单
+    val canSubscribe = detail != null && detail.playlist.creatorId != profile?.userId && detail.playlist.specialType == 0 && route.id > 999
     TrackListPage(
         nav = nav,
+        extra = if (canSubscribe) {
+            { m -> PillButton(if (sub.on) "已收藏" else "收藏", if (sub.on) Icons.Rounded.Check else Icons.Rounded.Add, m, compact = !LocalLandscape.current, onClick = sub.flip) }
+        } else null,
         title = route.name,
         subtitle = (loader.state as? com.qqmusic.car.ui.components.Load.Ok)?.value?.let {
             listOfNotNull(it.playlist.creatorName.takeIf(String::isNotEmpty), "${it.tracks.size} 首").joinToString(" · ")
@@ -146,7 +161,10 @@ fun RecentScreen(nav: Nav) {
         AccountLoadingContent()
         return
     }
-    val loader = rememberLoad("recent.$uid") { QQMusicApi.playRecords(uid) }
+    // 原来用的 /v1/play/record 其实是按次数排的听歌排行（现在有单独的标签页）；这里换成按时间排的，拿不到再退回去
+    val loader = rememberLoad("recent.$uid") {
+        runCatching { QQMusicApi.recentSongs() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: QQMusicApi.playRecords(uid)
+    }
     TrackListPage(
         nav = nav,
         title = "最近播放",
@@ -191,6 +209,7 @@ private fun TrackListPage(
     subtitle: String?,
     cover: @Composable (androidx.compose.ui.unit.Dp) -> Unit,
     showBack: Boolean,
+    extra: (@Composable (Modifier) -> Unit)? = null,
     content: @Composable (header: @Composable (List<Track>, String, Long) -> Unit) -> Unit,
 ) {
     val c = K.colors
@@ -207,23 +226,43 @@ private fun TrackListPage(
                     Label("返回", 28.sp, c.accent)
                 }
             }
-            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(bottom = 18.dp)) {
-                cover(if (landscape) 220.dp else 230.dp)
-                Spacer(Modifier.width(30.dp))
-                Column(Modifier.weight(1f)) {
-                    Label(title, 44.sp, c.label, FontWeight.ExtraBold, maxLines = 2)
-                    if (subtitle != null) Label(subtitle, 24.sp, c.secondary)
-                    Spacer(Modifier.height(22.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                        PillButton("播放", Icons.Rounded.PlayArrow) {
-                            PlayerHub.play(tracks, source = source, sourceId = sourceId)
-                            nav.nowPlayingOpen = true
-                        }
-                        PillButton("随机", Icons.Rounded.Shuffle) {
-                            PlayerHub.play(tracks, shuffle = true, source = source, sourceId = sourceId)
-                            nav.nowPlayingOpen = true
+            val play: @Composable (Modifier) -> Unit = { m ->
+                PillButton("播放", Icons.Rounded.PlayArrow, m, compact = !landscape) {
+                    PlayerHub.play(tracks, source = source, sourceId = sourceId)
+                    nav.nowPlayingOpen = true
+                }
+            }
+            val shuffle: @Composable (Modifier) -> Unit = { m ->
+                PillButton("随机", Icons.Rounded.Shuffle, m, compact = !landscape) {
+                    PlayerHub.play(tracks, shuffle = true, source = source, sourceId = sourceId)
+                    nav.nowPlayingOpen = true
+                }
+            }
+            if (landscape) {
+                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(bottom = 18.dp)) {
+                    cover(220.dp)
+                    Spacer(Modifier.width(30.dp))
+                    Column(Modifier.weight(1f)) {
+                        Label(title, 44.sp, c.label, FontWeight.ExtraBold, maxLines = 2)
+                        if (subtitle != null) Label(subtitle, 24.sp, c.secondary)
+                        Spacer(Modifier.height(22.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                            play(Modifier); shuffle(Modifier); extra?.invoke(Modifier)
                         }
                     }
+                }
+            } else {
+                // 窄分区：封面旁边只放标题，按钮单独一排平分宽度（挤在标题下面时第三个按钮会被切掉）
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 20.dp)) {
+                    cover(168.dp)
+                    Spacer(Modifier.width(24.dp))
+                    Column(Modifier.weight(1f)) {
+                        Label(title, 38.sp, c.label, FontWeight.ExtraBold, maxLines = 2)
+                        if (subtitle != null) Label(subtitle, 23.sp, c.secondary)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    play(Modifier.weight(1f)); shuffle(Modifier.weight(1f)); extra?.invoke(Modifier.weight(1f))
                 }
             }
         }

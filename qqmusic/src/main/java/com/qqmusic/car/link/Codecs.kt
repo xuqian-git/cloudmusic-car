@@ -25,8 +25,8 @@ internal object Codecs {
         put("mediaMid", t.mediaMid)
         put("songType", t.songType)
         put("name", t.name)
-        put("artists", JSONArray().apply { t.artists.forEach { put(JSONObject().put("id", it.id).put("name", it.name)) } })
-        put("album", JSONObject().put("id", t.album.id).put("name", t.album.name).put("picUrl", t.album.picUrl ?: JSONObject.NULL))
+        put("artists", JSONArray().apply { t.artists.forEach { put(JSONObject().put("id", it.id).put("name", it.name).put("mid", it.mid)) } })
+        put("album", JSONObject().put("id", t.album.id).put("name", t.album.name).put("picUrl", t.album.picUrl ?: JSONObject.NULL).put("mid", t.album.mid))
         put("durationMs", t.durationMs)
         put("playable", t.hasPlayableFile)
         t.privilege?.let { p ->
@@ -42,7 +42,7 @@ internal object Codecs {
 
     fun track(o: JSONObject): Track {
         val artists = o.getJSONArray("artists").let { a ->
-            (0 until a.length()).map { a.getJSONObject(it).let { x -> Artist(x.getLong("id"), x.getString("name")) } }
+            (0 until a.length()).map { a.getJSONObject(it).let { x -> Artist(x.getLong("id"), x.getString("name"), x.optString("mid")) } }
         }
         val album = o.getJSONObject("album")
         val privilege = o.optJSONObject("privilege")?.let { p ->
@@ -61,7 +61,7 @@ internal object Codecs {
             songType = o.getInt("songType"),
             name = o.getString("name"),
             artists = artists,
-            album = Album(album.getLong("id"), album.getString("name"), album.optNullableString("picUrl")),
+            album = Album(album.getLong("id"), album.getString("name"), album.optNullableString("picUrl"), album.optString("mid")),
             durationMs = o.getLong("durationMs"),
             privilege = privilege,
             hasPlayableFile = o.optBoolean("playable", true),

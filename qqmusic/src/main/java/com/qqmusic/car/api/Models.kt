@@ -4,8 +4,9 @@ import com.paopao.music.nowplaying.LyricWord
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Artist(val id: Long, val name: String)
-data class Album(val id: Long, val name: String, val picUrl: String?)
+/** [mid] 是 QQ 音乐的字符串编号：歌手主页、专辑页的接口只认它，数字 id 只用来在界面里当键。 */
+data class Artist(val id: Long, val name: String, val mid: String = "")
+data class Album(val id: Long, val name: String, val picUrl: String?, val mid: String = "")
 data class Privilege(val id: Long, val fee: Int? = null, val pl: Int? = null, val st: Int? = null, val cs: Boolean? = null)
 
 data class Track(
@@ -47,12 +48,13 @@ data class Track(
                 songType = o.optInt("type", o.optInt("songtype")),
                 name = o.optString("title").ifEmpty { o.optString("name").ifEmpty { o.optString("songname") } },
                 artists = (o.optJSONArray("singer") ?: o.optJSONArray("singers")).objects().map {
-                    Artist(it.optLong("id"), it.optString("name").stripHighlight())
+                    Artist(it.optLong("id"), it.optString("name").stripHighlight(), it.optString("mid"))
                 },
                 album = Album(
                     albumJson.optLong("id").takeIf { it != 0L } ?: o.optLong("albumid"),
                     albumJson.optString("title").ifEmpty { albumJson.optString("name").ifEmpty { o.optString("albumname") } },
                     albumCover(albumMid),
+                    albumMid,
                 ),
                 durationMs = 1_000L * o.optLong("interval"),
                 hasPlayableFile = hasFile,
@@ -96,6 +98,75 @@ data class Playlist(
                 subtitle = o.optStringOrNull("desc") ?: o.optStringOrNull("subtitle"),
             )
         }
+    }
+}
+
+/** 歌手卡片 / 歌手主页头部。QQ 音乐各接口的字段名不统一，这里把见过的写法都认。 */
+data class ArtistInfo(
+    val id: Long,
+    val name: String,
+    val picUrl: String?,
+    val albumSize: Int,
+    val musicSize: Int,
+    val followed: Boolean = false,
+    val mid: String = "",
+) {
+    companion object {
+        fun parse(o: JSONObject): ArtistInfo {
+            val mid = o.firstString("singer_mid", "singerMid", "singerMID", "SingerMid", "MID", "mid")
+            val numeric = o.firstLong("singer_id", "singerId", "singerID", "SingerID", "id")
+            return ArtistInfo(
+                id = artistKey(numeric, mid),
+                name = o.firstString("singer_name", "singerName", "Name", "name", "title").stripHighlight(),
+                picUrl = singerPic(mid) ?: o.firstString("singer_pic", "singerPic", "AvatarUrl", "pic").takeIf(String::isNotBlank),
+                albumSize = o.optInt("albumNum"),
+                musicSize = o.optInt("songNum"),
+                followed = o.optBoolean("IsFollow") || o.optInt("concern_status") == 1,
+                mid = mid,
+            )
+        }
+
+        /** 关注列表这类接口只给字符串编号、不给数字 id：用编号算一个稳定的负数当键。 */
+        fun artistKey(id: Long, mid: String): Long = if (id > 0 || mid.isBlank()) id else -(mid.hashCode().toLong() and 0x7FFFFFFF) - 1
+    }
+}
+
+/** 专辑卡片 / 专辑页头部。 */
+data class AlbumInfo(
+    val id: Long,
+    val name: String,
+    val picUrl: String?,
+    val artistId: Long,
+    val artistName: String,
+    val publishTime: Long,
+    val size: Int,
+    val mid: String = "",
+    val artistMid: String = "",
+) {
+    companion object {
+        fun parse(o: JSONObject): AlbumInfo {
+            val mid = o.firstString("albumMid", "albumMID", "album_mid", "albummid", "mid")
+            val singer = (o.optJSONArray("singers") ?: o.optJSONArray("singer_list") ?: o.optJSONArray("singer") ?: o.optJSONArray("v_singer"))
+                .objects().firstOrNull()
+            val artistMid = singer?.firstString("mid", "singerMid", "singerMID").orEmpty().ifBlank { o.firstString("singerMID", "singerMid", "singer_mid") }
+            val artistId = singer?.firstLong("id", "singerID", "singerId")?.takeIf { it != 0L } ?: o.firstLong("singerID", "singerId", "singer_id")
+            return AlbumInfo(
+                id = o.firstLong("albumID", "albumId", "album_id", "albumid", "id"),
+                name = o.firstString("albumName", "album_name", "name", "title").stripHighlight(),
+                picUrl = albumCover(mid) ?: o.firstString("albumPic", "pic").takeIf(String::isNotBlank),
+                artistId = ArtistInfo.artistKey(artistId, artistMid),
+                artistName = (singer?.firstString("name", "singerName", "title").orEmpty().ifBlank { o.firstString("singerName", "singer_name") }).stripHighlight(),
+                publishTime = dateMs(o.firstString("publishDate", "publicTime", "release_time", "time_public", "pubTime"))
+                    ?: o.firstLong("pubtime", "pubTime").let { if (it in 1..99_999_999_999L) it * 1000 else it },
+                size = o.firstLong("totalNum", "song_count", "songnum", "song_num").toInt(),
+                mid = mid,
+                artistMid = artistMid,
+            )
+        }
+
+        private fun dateMs(text: String): Long? = runCatching {
+            java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(text.take(10))?.time
+        }.getOrNull()
     }
 }
 
@@ -147,8 +218,29 @@ fun formatCount(count: Long): String = when {
     else -> count.toString()
 }
 
-private fun albumCover(mid: String): String? = mid.takeIf(String::isNotBlank)?.let {
+internal fun albumCover(mid: String): String? = mid.takeIf(String::isNotBlank)?.let {
     "https://y.gtimg.cn/music/photo_new/T002R500x500M000${it}.jpg"
 }
 
-private fun String.stripHighlight(): String = replace(Regex("</?em>"), "")
+internal fun singerPic(mid: String): String? = mid.takeIf(String::isNotBlank)?.let {
+    "https://y.gtimg.cn/music/photo_new/T001R500x500M000${it}.jpg"
+}
+
+internal fun JSONObject.firstString(vararg keys: String): String {
+    for (key in keys) (opt(key) as? String)?.takeIf(String::isNotBlank)?.let { return it }
+    return ""
+}
+
+internal fun JSONObject.firstLong(vararg keys: String): Long {
+    for (key in keys) {
+        val value = when (val raw = opt(key)) {
+            is Number -> raw.toLong()
+            is String -> raw.toLongOrNull() ?: 0L
+            else -> 0L
+        }
+        if (value != 0L) return value
+    }
+    return 0L
+}
+
+internal fun String.stripHighlight(): String = replace(Regex("</?em>"), "")

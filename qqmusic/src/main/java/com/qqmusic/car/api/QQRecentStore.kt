@@ -32,17 +32,17 @@ internal object QQRecentStore {
         .put("id", id).put("mid", mid).put("mediaMid", mediaMid).put("songType", songType)
         .put("name", name).put("durationMs", durationMs).put("hasPlayableFile", hasPlayableFile)
         .put("artists", JSONArray().apply {
-            artists.forEach { put(JSONObject().put("id", it.id).put("name", it.name)) }
+            artists.forEach { put(JSONObject().put("id", it.id).put("name", it.name).put("mid", it.mid)) }
         })
-        .put("album", JSONObject().put("id", album.id).put("name", album.name).put("picUrl", album.picUrl ?: JSONObject.NULL))
+        .put("album", JSONObject().put("id", album.id).put("name", album.name).put("picUrl", album.picUrl ?: JSONObject.NULL).put("mid", album.mid))
 
     private fun JSONObject.toTrack(): Track {
         val album = getJSONObject("album")
         return Track(
             id = getLong("id"), mid = optString("mid"), mediaMid = optString("mediaMid"), songType = optInt("songType"),
             name = getString("name"),
-            artists = getJSONArray("artists").objects().map { Artist(it.optLong("id"), it.optString("name")) },
-            album = Album(album.optLong("id"), album.optString("name"), album.optString("picUrl").takeIf { !album.isNull("picUrl") }),
+            artists = getJSONArray("artists").objects().map { Artist(it.optLong("id"), it.optString("name"), it.optString("mid")) },
+            album = Album(album.optLong("id"), album.optString("name"), album.optString("picUrl").takeIf { !album.isNull("picUrl") }, album.optString("mid")),
             durationMs = optLong("durationMs"), hasPlayableFile = optBoolean("hasPlayableFile", true),
         )
     }

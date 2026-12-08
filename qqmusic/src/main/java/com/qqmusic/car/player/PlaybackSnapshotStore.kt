@@ -103,9 +103,9 @@ internal object PlaybackSnapshotStore {
         put("songType", songType)
         put("name", name)
         put("artists", JSONArray().apply {
-            artists.forEach { artist -> put(JSONObject().put("id", artist.id).put("name", artist.name)) }
+            artists.forEach { artist -> put(JSONObject().put("id", artist.id).put("name", artist.name).put("mid", artist.mid)) }
         })
-        put("album", JSONObject().put("id", album.id).put("name", album.name).put("picUrl", album.picUrl ?: JSONObject.NULL))
+        put("album", JSONObject().put("id", album.id).put("name", album.name).put("picUrl", album.picUrl ?: JSONObject.NULL).put("mid", album.mid))
         put("durationMs", durationMs)
         put("hasPlayableFile", hasPlayableFile)
     }
@@ -113,7 +113,7 @@ internal object PlaybackSnapshotStore {
     private fun JSONObject.toTrack(): Track {
         val artistsJson = getJSONArray("artists")
         val artists = (0 until artistsJson.length()).map { index ->
-            artistsJson.getJSONObject(index).let { Artist(it.getLong("id"), it.getString("name")) }
+            artistsJson.getJSONObject(index).let { Artist(it.getLong("id"), it.getString("name"), it.optString("mid")) }
         }
         val albumJson = getJSONObject("album")
         return Track(
@@ -127,6 +127,7 @@ internal object PlaybackSnapshotStore {
                 albumJson.getLong("id"),
                 albumJson.getString("name"),
                 albumJson.optString("picUrl").takeIf { !albumJson.isNull("picUrl") && it.isNotEmpty() },
+                albumJson.optString("mid"),
             ),
             durationMs = getLong("durationMs"),
             hasPlayableFile = optBoolean("hasPlayableFile", true),

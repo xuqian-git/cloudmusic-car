@@ -1,9 +1,11 @@
 package com.qqmusic.car.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,74 +15,80 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Cancel
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qqmusic.car.api.ArtistInfo
 import com.qqmusic.car.api.QQMusicApi
 import com.qqmusic.car.data.AccountStore
 import com.qqmusic.car.player.PlayerHub
+import com.qqmusic.car.ui.LocalBottomInset
 import com.qqmusic.car.ui.Nav
 import com.qqmusic.car.ui.Route
+import com.qqmusic.car.ui.components.Artwork
 import com.qqmusic.car.ui.components.EmptyBox
-import com.qqmusic.car.ui.components.Label
-import com.qqmusic.car.ui.components.LargeTitle
+import com.qqmusic.car.ui.components.Load
 import com.qqmusic.car.ui.components.LoadContent
-import com.qqmusic.car.ui.components.PlaylistTile
-import com.qqmusic.car.ui.components.TrackRow
 import com.qqmusic.car.ui.components.pressable
 import com.qqmusic.car.ui.components.rememberLoad
+import com.qqmusic.car.ui.oem.OemButton
+import com.qqmusic.car.ui.oem.OemGridRow
+import com.qqmusic.car.ui.oem.OemIcon
+import com.qqmusic.car.ui.oem.OemIconView
+import com.qqmusic.car.ui.oem.OemLabel
+import com.qqmusic.car.ui.oem.OemTabs
+import com.qqmusic.car.ui.oem.OemTrackRow
 import com.qqmusic.car.ui.pagePadding
 import com.qqmusic.car.ui.theme.K
 import com.qqmusic.car.ui.theme.LocalLandscape
+import kotlinx.coroutines.delay
 
-private enum class SearchTab(val label: String) { SONGS("歌曲"), PLAYLISTS("歌单") }
+private const val DefaultHint = "歌曲、歌手、专辑、歌单"
 
 /** 进程内保存上次的搜索，返回搜索页时不丢失。 */
 private object SearchMemory {
     var input = ""
     var submitted = ""
-    var tab = SearchTab.SONGS
+    var tab = 0
 }
 
 @Composable
 fun SearchScreen(nav: Nav) {
     val c = K.colors
+    val wide = LocalLandscape.current
     val pad = pagePadding()
     var input by rememberSaveable { mutableStateOf(SearchMemory.input) }
     var submitted by remember { mutableStateOf(SearchMemory.submitted) }
-    var tab by remember { mutableStateOf(SearchMemory.tab) }
-    var hint by remember { mutableStateOf("歌曲、歌手、歌单") }
+    var tab by remember { mutableIntStateOf(SearchMemory.tab) }
+    var hint by remember { mutableStateOf(DefaultHint) }
+    var suggestions by remember { mutableStateOf(emptyList<String>()) }
     val keyboard = LocalSoftwareKeyboardController.current
     val hostView = LocalView.current
     val focus = remember { FocusRequester() }
@@ -90,8 +98,19 @@ fun SearchScreen(nav: Nav) {
         if (submitted.isEmpty()) runCatching { focus.requestFocus() }
     }
 
-    fun submit() {
-        val q = input.trim().ifEmpty { hint.takeIf { it != "歌曲、歌手、歌单" }.orEmpty() }
+    // 联想：停手 0.35 秒再问，免得每敲一个字发一次请求；已经搜过的词不再联想
+    LaunchedEffect(input, submitted) {
+        val q = input.trim()
+        if (q.isEmpty() || q == submitted) {
+            suggestions = emptyList()
+            return@LaunchedEffect
+        }
+        delay(350)
+        suggestions = QQMusicApi.searchSuggest(q)
+    }
+
+    fun submit(text: String = input) {
+        val q = text.trim().ifEmpty { hint.takeIf { it != DefaultHint }.orEmpty() }
         if (q.isEmpty()) return
         input = q
         submitted = q
@@ -103,26 +122,23 @@ fun SearchScreen(nav: Nav) {
     }
 
     Column(
-        Modifier
-            .fillMaxSize()
-            .padding(start = pad.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
-                end = pad.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
-                top = pad.calculateTopPadding()),
+        Modifier.fillMaxSize().padding(start = pad.start(), end = pad.end(), top = pad.calculateTopPadding()),
+        verticalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 12.dp),
     ) {
-        LargeTitle("搜索", Modifier.padding(bottom = 20.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // 驾驶员在左：「搜索」按钮放左边，输入框在右
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(
+                Modifier.height(76.dp).background(c.greenButton, CircleShape).pressable { submit() }.padding(horizontal = if (wide) 36.dp else 26.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("搜索", color = androidx.compose.ui.graphics.Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
             Row(
-                Modifier
-                    .weight(1f)
-                    .height(84.dp)
-                    .background(c.fill, RoundedCornerShape(20.dp))
-                    .padding(horizontal = 24.dp),
+                Modifier.weight(1f).height(76.dp).background(c.field, CircleShape).padding(start = 28.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.Search, null, tint = c.secondary, modifier = Modifier.size(38.dp))
+                OemIconView(OemIcon.Search, 30.dp, c.sub, stroke = 2.2f)
                 Spacer(Modifier.width(14.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (input.isEmpty()) Label(hint, 28.sp, c.secondary)
+                    if (input.isEmpty()) Text(hint, color = c.faint, fontSize = 28.sp, maxLines = 1)
                     BasicTextField(
                         value = input,
                         onValueChange = {
@@ -130,82 +146,99 @@ fun SearchScreen(nav: Nav) {
                             SearchMemory.input = it
                         },
                         singleLine = true,
-                        textStyle = TextStyle(color = c.label, fontSize = 28.sp),
-                        cursorBrush = SolidColor(c.accent),
+                        textStyle = TextStyle(color = c.text, fontSize = 28.sp, fontWeight = FontWeight.SemiBold),
+                        cursorBrush = SolidColor(c.green),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { submit() }),
                         modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     )
                 }
                 if (input.isNotEmpty()) {
-                    Icon(
-                        Icons.Rounded.Cancel, null, tint = c.secondary,
-                        modifier = Modifier.size(56.dp).padding(10.dp).pressable {
+                    Box(
+                        Modifier.size(60.dp).pressable {
                             input = ""
                             SearchMemory.input = ""
                             runCatching { focus.requestFocus() }
                         },
-                    )
+                        contentAlignment = Alignment.Center,
+                    ) { OemIconView(OemIcon.Close, 26.dp, c.sub, stroke = 2.4f, description = "清空") }
                 }
             }
-            Spacer(Modifier.width(18.dp))
-            Box(
-                Modifier
-                    .height(84.dp)
-                    .background(c.accent, RoundedCornerShape(20.dp))
-                    .pressable { submit() }
-                    .padding(horizontal = 34.dp),
-                contentAlignment = Alignment.Center,
-            ) { Label("搜索", 28.sp, Color.White, FontWeight.SemiBold) }
         }
-        Spacer(Modifier.height(20.dp))
-        // 分段控件
-        Row(
-            Modifier
-                .background(c.fill, RoundedCornerShape(18.dp))
-                .padding(6.dp),
-        ) {
-            SearchTab.entries.forEach { t ->
-                val selected = t == tab
-                Box(
-                    Modifier
-                        .width(160.dp)
-                        .height(60.dp)
-                        .background(if (selected) c.card else Color.Transparent, RoundedCornerShape(14.dp))
-                        .pressable {
-                            tab = t
-                            SearchMemory.tab = t
-                        },
-                    contentAlignment = Alignment.Center,
-                ) { Label(t.label, 25.sp, c.label, if (selected) FontWeight.SemiBold else FontWeight.Normal) }
+        if (suggestions.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OemLabel("联想")
+                Spacer(Modifier.width(14.dp))
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    suggestions.forEach { s ->
+                        Box(
+                            Modifier.height(60.dp).background(c.button, CircleShape).pressable { submit(s) }.padding(horizontal = 24.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(s, color = c.text, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Box(Modifier.weight(1f)) {
-            if (submitted.isEmpty()) {
-                EmptyBox("输入关键词后点“搜索”")
-            } else if (tab == SearchTab.SONGS) {
-                SongResults(submitted)
-            } else {
-                PlaylistResults(submitted, nav)
+        if (submitted.isEmpty()) {
+            EmptyBox("输入歌名、歌手或专辑，再点「搜索」", Modifier.weight(1f).fillMaxWidth())
+        } else {
+            OemTabs(listOf("歌曲", "歌手", "专辑", "歌单"), tab, Modifier.fillMaxWidth(), gap = if (wide) 52.dp else 30.dp) {
+                tab = it
+                SearchMemory.tab = it
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (tab) {
+                    0 -> SongResults(submitted, nav)
+                    1 -> {
+                        val loader = rememberLoad("search.artists.$submitted") { QQMusicApi.searchArtists(submitted) }
+                        LoadContent(loader, Modifier.fillMaxSize()) { list ->
+                            if (list.isEmpty()) EmptyBox("没有找到相关歌手", Modifier.fillMaxSize()) else CoverGrid(list, { it.id }, top = 4.dp) { a, w -> ArtistCell(nav, a, w) }
+                        }
+                    }
+                    2 -> {
+                        val loader = rememberLoad("search.albums.$submitted") { QQMusicApi.searchAlbums(submitted) }
+                        LoadContent(loader, Modifier.fillMaxSize()) { list ->
+                            if (list.isEmpty()) EmptyBox("没有找到相关专辑", Modifier.fillMaxSize()) else CoverGrid(list, { it.id }, top = 4.dp) { a, w -> AlbumCell(nav, a, w, a.artistName) }
+                        }
+                    }
+                    else -> {
+                        val loader = rememberLoad("search.playlists.$submitted") { QQMusicApi.searchPlaylists(submitted) }
+                        LoadContent(loader, Modifier.fillMaxSize()) { list ->
+                            if (list.isEmpty()) EmptyBox("没有找到相关歌单", Modifier.fillMaxSize()) else CoverGrid(list, { it.id }, top = 4.dp) { p, w -> PlaylistCell(nav, p, w) }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
+/** 歌曲结果。搜的正好是某位歌手时，最上面先给一张「进主页」的卡片。 */
 @Composable
-private fun SongResults(q: String) {
+private fun SongResults(q: String, nav: Nav) {
+    val wide = LocalLandscape.current
     val loader = rememberLoad("search.songs.$q") { QQMusicApi.searchSongs(q) }
+    val artists = rememberLoad("search.artists.$q") { QQMusicApi.searchArtists(q) }
+    val hit = (artists.state as? Load.Ok)?.value?.firstOrNull()?.takeIf {
+        it.name.isNotBlank() && (q.contains(it.name, ignoreCase = true) || it.name.contains(q, ignoreCase = true))
+    }
     val current by PlayerHub.current.collectAsState()
-    LoadContent(loader) { tracks ->
+    AccountStore.loggedIn.collectAsState().value // 登录状态变了要重新算能不能播
+    LoadContent(loader, Modifier.fillMaxSize()) { tracks ->
         if (tracks.isEmpty()) {
-            EmptyBox("没有找到相关歌曲")
+            EmptyBox("没有找到相关歌曲", Modifier.fillMaxSize())
         } else {
-            LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = pagePadding().calculateBottomPadding())) {
-                items(tracks, key = { it.id }) { t ->
-                    TrackRow(t, null, current?.id == t.id, AccountStore.unplayableReason(t)) {
-                        // 搜索结果点歌：以整份结果作为队列
-                        PlayerHub.play(tracks, start = t, source = "搜索：$q")
+            val columns = if (wide) 2 else 1
+            val rows = remember(tracks, columns) { tracks.chunked(columns) }
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomInset.current)) {
+                if (hit != null) item(key = "hit") { ArtistHit(hit, nav) }
+                items(rows, key = { it.first().id }) { row ->
+                    OemGridRow(row, columns, 36.dp) { t, _ ->
+                        val reason = AccountStore.unplayableReason(t)
+                        OemTrackRow(t, playing = t.id == current?.id, dimmed = reason != null) {
+                            // 搜索结果点歌：以整份结果作为队列
+                            if (reason != null) PlayerHub.toast(reason) else PlayerHub.play(tracks, start = t, source = "搜索：$q")
+                        }
                     }
                 }
             }
@@ -214,25 +247,23 @@ private fun SongResults(q: String) {
 }
 
 @Composable
-private fun PlaylistResults(q: String, nav: Nav) {
-    val landscape = LocalLandscape.current
-    val loader = rememberLoad("search.playlists.$q") { QQMusicApi.searchPlaylists(q) }
-    LoadContent(loader) { lists ->
-        if (lists.isEmpty()) {
-            EmptyBox("没有找到相关歌单")
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(if (landscape) 200.dp else 218.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 16.dp, bottom = pagePadding().calculateBottomPadding()),
-                horizontalArrangement = Arrangement.spacedBy(26.dp),
-                verticalArrangement = Arrangement.spacedBy(28.dp),
-            ) {
-                items(lists, key = { it.id }) { p ->
-                    androidx.compose.foundation.layout.BoxWithConstraints {
-                        PlaylistTile(p, maxWidth) { nav.open(Route.PlaylistPage(p.id, p.name, p.coverUrl)) }
-                    }
-                }
-            }
-        }
+private fun ArtistHit(artist: ArtistInfo, nav: Nav) {
+    val c = K.colors
+    Row(
+        Modifier
+            .padding(bottom = 10.dp)
+            .fillMaxWidth()
+            .height(108.dp)
+            .background(c.button, RoundedCornerShape(26.dp))
+            .pressable { nav.open(Route.ArtistPage(artist.id, artist.name)) }
+            .padding(horizontal = 26.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Artwork(artist.picUrl, 76.dp, corner = 38.dp, px = 200)
+        Spacer(Modifier.width(20.dp))
+        Text(artist.name, color = c.text, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Spacer(Modifier.width(14.dp))
+        Text("歌手", color = c.sub, fontSize = 21.sp, maxLines = 1)
+        Text("进主页 ›", color = c.greenText, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
     }
 }

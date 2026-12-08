@@ -13,60 +13,64 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.NewReleases
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qqmusic.car.api.formatDuration
 import com.qqmusic.car.data.AccountStore
 import com.qqmusic.car.player.PlayerHub
 import com.qqmusic.car.ui.components.Artwork
-import com.qqmusic.car.ui.components.BigIcon
-import com.qqmusic.car.ui.components.Label
-import com.qqmusic.car.ui.components.glass
 import com.qqmusic.car.ui.components.pressable
+import com.qqmusic.car.ui.oem.OemCircleButton
+import com.qqmusic.car.ui.oem.OemIcon
+import com.qqmusic.car.ui.oem.OemIconButton
+import com.qqmusic.car.ui.oem.OemIconView
+import com.qqmusic.car.ui.oem.OemPlayButton
+import com.qqmusic.car.ui.oem.OemTabs
 import com.qqmusic.car.ui.screens.CloudScreen
 import com.qqmusic.car.ui.screens.DailyScreen
-import com.qqmusic.car.ui.screens.HomeScreen
+import com.qqmusic.car.ui.screens.AlbumScreen
+import com.qqmusic.car.ui.screens.ArtistScreen
+import com.qqmusic.car.ui.screens.EffectsRoot
+import com.qqmusic.car.ui.screens.HomeRoot
+import com.qqmusic.car.ui.screens.PlayRankingScreen
+import com.qqmusic.car.ui.screens.SubscribedAlbumsScreen
+import com.qqmusic.car.ui.screens.SubscribedArtistsScreen
 import com.qqmusic.car.ui.screens.LikedScreen
 import com.qqmusic.car.ui.screens.LoginScreen
 import com.qqmusic.car.ui.screens.MyPlaylistsScreen
@@ -80,30 +84,43 @@ import com.qqmusic.car.ui.theme.K
 import com.qqmusic.car.ui.theme.LocalLandscape
 import kotlinx.coroutines.delay
 
-/** 内容区底部需要为迷你播放条（和竖屏标签栏）留出的空间。 */
-val LocalBottomInset = androidx.compose.runtime.staticCompositionLocalOf { 0.dp }
+/** 内容区底部要留出的空白（播放条在内容区下方，不再盖在内容上）。 */
+val LocalBottomInset = staticCompositionLocalOf { 16.dp }
+
+/** 页面嵌在一级页面的顶部标签页下面：不再画自己的大标题，顶部少留白。 */
+val LocalInTabs = staticCompositionLocalOf { false }
 
 @Composable
-fun AppRoot(embedded: Boolean = false) {
+fun AppRoot(embedded: Boolean = false, guest: Boolean = false, openPlayer: Boolean = false, forceLogin: Boolean = false) {
     val loggedIn by AccountStore.loggedIn.collectAsState()
     val c = K.colors
-    Box(Modifier.fillMaxSize().background(c.background)) {
-        if (!loggedIn) {
-            val modifier = if (embedded) Modifier else Modifier.windowInsetsPadding(WindowInsets.systemBars)
-            Box(modifier) { LoginScreen() }
+    val wide = LocalLandscape.current
+    val inset = if (embedded) Modifier else Modifier.windowInsetsPadding(WindowInsets.systemBars)
+    Box(Modifier.fillMaxSize().background(c.stage)) {
+        if (forceLogin || (!loggedIn && !guest)) {
+            Box(inset.fillMaxSize().padding(if (wide) 24.dp else 16.dp).clip(RoundedCornerShape(36.dp)).background(c.panel)) { LoginScreen() }
         } else {
-            val nav = remember { Nav() }
-            BackHandler(enabled = nav.nowPlayingOpen || nav.stack.isNotEmpty() || nav.root != Route.Home) { nav.back() }
-            val modifier = if (embedded) Modifier else Modifier.windowInsetsPadding(WindowInsets.systemBars)
-            Box(modifier) {
-                if (LocalLandscape.current) LandscapeShell(nav) else PortraitShell(nav)
+            // 有上次听的歌就直接开播放页（歌词）；第一次用还没有歌，停在首页
+            val nav = remember { Nav().apply { nowPlayingOpen = openPlayer && PlayerHub.current.value != null } }
+            BackHandler(enabled = nav.canGoBack) { nav.back() }
+            CompositionLocalProvider(LocalTrackMenu provides { nav.sheetTrack = it }) {
+                Box(inset) {
+                    if (wide) WideShell(nav) else NarrowShell(nav)
+                }
             }
             AnimatedVisibility(
                 visible = nav.nowPlayingOpen,
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
+                // 播放页沿用以前的沉浸样式（与 QQ / 酷狗共用），自己处理系统栏留白
                 NowPlayingScreen(onClose = { nav.nowPlayingOpen = false })
+            }
+            AnimatedVisibility(visible = nav.sheetTrack != null, enter = fadeIn(), exit = fadeOut()) {
+                // 关的时候面板还要淡出一会儿，留住最后那首歌
+                val shown = remember { mutableStateOf(nav.sheetTrack) }
+                nav.sheetTrack?.let { shown.value = it }
+                shown.value?.let { TrackSheet(nav, it) { nav.sheetTrack = null } }
             }
         }
         StatusHost()
@@ -111,140 +128,82 @@ fun AppRoot(embedded: Boolean = false) {
     }
 }
 
-// ---------- 横屏：左侧边栏 ----------
+// ---------- 一级导航 ----------
 
-private data class NavItem(val route: Route, val label: String, val icon: ImageVector)
+private class NavItem(val route: Route, val wideLabel: String, val label: String, val icon: OemIcon, val fillWhenSelected: Boolean = false)
 
-private val mainItems = listOf(
-    NavItem(Route.Home, "主页", Icons.Rounded.Home),
-    NavItem(Route.Toplists, "排行榜", Icons.Rounded.BarChart),
+private val navItems = listOf(
+    NavItem(Route.Home, "推 荐", "推荐", OemIcon.Star, fillWhenSelected = true),
+    NavItem(Route.Mine, "我 的", "我的", OemIcon.User, fillWhenSelected = true),
+    NavItem(Route.Search, "搜 索", "搜索", OemIcon.Search),
+    NavItem(Route.Effects, "音 效", "音效", OemIcon.Equalizer),
+    NavItem(Route.Settings, "设 置", "设置", OemIcon.Settings),
 )
-private val libraryItems = listOf(
-    NavItem(Route.Liked, "我喜欢的音乐", Icons.Rounded.Favorite),
-    NavItem(Route.Recent, "最近播放", Icons.Rounded.Schedule),
-    NavItem(Route.Cloud, "新歌推荐", Icons.Rounded.NewReleases),
-    NavItem(Route.MyPlaylists, "我的歌单", Icons.Rounded.QueueMusic),
-)
+
+// ---------- 宽版：悬浮面板，左列分类 ----------
 
 @Composable
-private fun LandscapeShell(nav: Nav) {
+private fun WideShell(nav: Nav) {
     val c = K.colors
-    Row(Modifier.fillMaxSize()) {
+    Row(Modifier.fillMaxSize().padding(24.dp).clip(RoundedCornerShape(36.dp)).background(c.panel)) {
         Column(
-            Modifier
-                .width(300.dp)
-                .fillMaxHeight()
-                .background(c.sidebar)
-                .padding(horizontal = 18.dp, vertical = 30.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            Modifier.width(250.dp).fillMaxHeight().padding(horizontal = 20.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // 搜索框
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(60.dp)
-                    .background(if (nav.root == Route.Search) c.accent else c.fill, RoundedCornerShape(14.dp))
-                    .pressable { nav.select(Route.Search) }
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val tint = if (nav.root == Route.Search) Color.White else c.secondary
-                Icon(Icons.Rounded.Search, null, tint = tint, modifier = Modifier.size(28.dp))
-                Spacer(Modifier.width(12.dp))
-                Text("搜索", color = tint, fontSize = 24.sp)
+            Row(Modifier.padding(bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                OemCircleButton(OemIcon.Back, "返回", enabled = nav.canGoBack) { nav.back() }
+                Text(
+                    "QQ 音乐", color = c.sub, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                )
             }
-            Spacer(Modifier.height(14.dp))
-            mainItems.forEach { SidebarItem(it, nav) }
-            Text(
-                "资料库",
-                color = c.secondary,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 16.dp, top = 18.dp, bottom = 4.dp),
-            )
-            libraryItems.forEach { SidebarItem(it, nav) }
-            Spacer(Modifier.weight(1f))
-            SidebarItem(NavItem(Route.Settings, "设置", Icons.Rounded.Settings), nav)
+            navItems.forEach { item ->
+                val on = nav.root == item.route
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(84.dp)
+                        .background(if (on) c.selected else Color.Transparent, RoundedCornerShape(22.dp))
+                        .pressable { nav.select(item.route) }
+                        .padding(horizontal = 22.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OemIconView(item.icon, 34.dp, c.text, filled = on && item.fillWhenSelected)
+                    Spacer(Modifier.width(18.dp))
+                    Text(item.wideLabel, color = c.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
         }
-        Box(Modifier.weight(1f).fillMaxHeight()) {
-            androidx.compose.runtime.CompositionLocalProvider(LocalBottomInset provides 136.dp) {
-                Content(nav)
-            }
-            MiniPlayer(
-                nav,
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(start = 44.dp, end = 44.dp, bottom = 22.dp),
-            )
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) { Content(nav) }
+            PlayerBar(nav)
         }
     }
 }
 
-@Composable
-private fun SidebarItem(item: NavItem, nav: Nav) {
-    val c = K.colors
-    val selected = nav.root == item.route
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(66.dp)
-            .background(if (selected) c.accent else Color.Transparent, RoundedCornerShape(14.dp))
-            .pressable { nav.select(item.route) }
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(item.icon, null, tint = if (selected) Color.White else c.accent, modifier = Modifier.size(32.dp))
-        Spacer(Modifier.width(16.dp))
-        Label(item.label, 25.sp, if (selected) Color.White else c.label, FontWeight.Medium)
-    }
-}
-
-// ---------- 竖屏：底部标签栏 ----------
-
-private val tabItems = listOf(
-    NavItem(Route.Home, "主页", Icons.Rounded.Home),
-    NavItem(Route.Toplists, "排行榜", Icons.Rounded.BarChart),
-    NavItem(Route.MyPlaylists, "资料库", Icons.Rounded.LibraryMusic),
-    NavItem(Route.Search, "搜索", Icons.Rounded.Search),
-)
+// ---------- 窄版（1/3 竖条）：导航在底部 ----------
 
 @Composable
-private fun PortraitShell(nav: Nav) {
+private fun NarrowShell(nav: Nav) {
     val c = K.colors
-    Box(Modifier.fillMaxSize()) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalBottomInset provides 270.dp) {
-            Content(nav)
-        }
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 28.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            MiniPlayer(nav, Modifier)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(108.dp)
-                    .glass(RoundedCornerShape(40.dp), c.glass, c.glassBorder),
-                horizontalArrangement = Arrangement.SpaceAround,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val libraryRoots = setOf(Route.MyPlaylists, Route.Liked, Route.Recent, Route.Cloud, Route.Settings)
-                tabItems.forEach { item ->
-                    val selected = nav.root == item.route || (item.route == Route.MyPlaylists && nav.root in libraryRoots)
-                    val tint = if (selected) c.accent else c.secondary
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .pressable { nav.select(item.route) },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(item.icon, null, tint = tint, modifier = Modifier.size(40.dp))
-                        Text(item.label, color = tint, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    }
+    Column(Modifier.fillMaxSize().padding(16.dp).clip(RoundedCornerShape(32.dp)).background(c.panel)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) { Content(nav) }
+        PlayerBar(nav)
+        Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            navItems.forEach { item ->
+                val on = nav.root == item.route
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .height(84.dp)
+                        .background(if (on) c.selected else Color.Transparent, RoundedCornerShape(22.dp))
+                        .pressable { nav.select(item.route) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    OemIconView(item.icon, 32.dp, c.text, filled = on && item.fillWhenSelected)
+                    Spacer(Modifier.height(4.dp))
+                    Text(item.label, color = c.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }
@@ -262,16 +221,55 @@ private fun Content(nav: Nav) {
         modifier = Modifier.fillMaxSize(),
     ) { route ->
         when (route) {
-            Route.Home -> HomeScreen(nav)
+            Route.Home -> HomeRoot(nav)
+            Route.Mine -> MineRoot(nav)
+            Route.Search -> SearchScreen(nav)
+            Route.Effects -> EffectsRoot(nav)
+            Route.Settings -> SettingsScreen(nav)
             Route.Toplists -> ToplistsScreen(nav)
             Route.Liked -> LikedScreen(nav)
             Route.Recent -> RecentScreen(nav)
             Route.Cloud -> CloudScreen(nav)
             Route.MyPlaylists -> MyPlaylistsScreen(nav)
-            Route.Search -> SearchScreen(nav)
-            Route.Settings -> SettingsScreen(nav)
             Route.Daily -> DailyScreen(nav)
             is Route.PlaylistPage -> PlaylistScreen(nav, route)
+            is Route.ArtistPage -> ArtistScreen(nav, route)
+            is Route.AlbumPage -> AlbumScreen(nav, route)
+        }
+    }
+}
+
+/** 一级页面的顶部标签页 + 下面嵌的页面。 */
+@Composable
+fun TabbedRoot(names: List<String>, selected: Int, onSelect: (Int) -> Unit, page: @Composable (Int) -> Unit) {
+    val pad = pagePadding()
+    Column(Modifier.fillMaxSize()) {
+        OemTabs(
+            names, selected,
+            Modifier.fillMaxWidth().padding(start = pad.calculateStartPadding(), end = pad.calculateEndPadding(), top = pad.calculateTopPadding()),
+            gap = if (!LocalLandscape.current) 30.dp else if (names.size > 5) 44.dp else 52.dp,
+            onSelect = onSelect,
+        )
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            CompositionLocalProvider(LocalInTabs provides true) { page(selected) }
+        }
+    }
+}
+
+private fun PaddingValues.calculateStartPadding() = calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)
+private fun PaddingValues.calculateEndPadding() = calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)
+
+@Composable
+private fun MineRoot(nav: Nav) {
+    // QQ 音乐没有听歌排行、云盘：不放这两格，末尾放「新歌」
+    TabbedRoot(listOf("歌单", "喜欢", "最近播放", "收藏专辑", "关注歌手", "新歌"), nav.mineTab, { nav.mineTab = it }) { tab ->
+        when (tab) {
+            0 -> MyPlaylistsScreen(nav)
+            1 -> LikedScreen(nav)
+            2 -> RecentScreen(nav)
+            3 -> SubscribedAlbumsScreen(nav)
+            4 -> SubscribedArtistsScreen(nav)
+            else -> CloudScreen(nav)
         }
     }
 }
@@ -279,39 +277,101 @@ private fun Content(nav: Nav) {
 /** 统一的内容区内边距。 */
 @Composable
 fun pagePadding(): PaddingValues {
-    val landscape = LocalLandscape.current
-    return if (landscape) {
-        PaddingValues(start = 44.dp, end = 44.dp, top = 34.dp, bottom = LocalBottomInset.current)
+    val top = if (LocalInTabs.current) 18.dp else 22.dp
+    return if (LocalLandscape.current) {
+        PaddingValues(start = 30.dp, end = 40.dp, top = top, bottom = LocalBottomInset.current)
     } else {
-        PaddingValues(start = 36.dp, end = 36.dp, top = 56.dp, bottom = LocalBottomInset.current)
+        PaddingValues(start = 22.dp, end = 22.dp, top = top, bottom = LocalBottomInset.current)
     }
 }
 
-// ---------- 迷你播放条 ----------
+// ---------- 底部播放条 ----------
 
+/**
+ * 操作键在左、歌名靠右（驾驶员在左）。进度每秒只读一次播放器：功能包画在桌面窗口里，
+ * 每动一下桌面都要重画，这里常驻显示，所以只给到每秒 1 次；进度只在绘制阶段读，不触发重组。
+ */
 @Composable
-private fun MiniPlayer(nav: Nav, modifier: Modifier) {
+private fun PlayerBar(nav: Nav) {
     val track by PlayerHub.current.collectAsState()
     val playing by PlayerHub.isPlaying.collectAsState()
+    val liked by AccountStore.likedIds.collectAsState()
     val c = K.colors
+    val wide = LocalLandscape.current
     val t = track ?: return
-    Row(
-        modifier
-            .fillMaxWidth()
-            .height(96.dp)
-            .glass(RoundedCornerShape(28.dp), c.glass, c.glassBorder)
-            .pressable { nav.nowPlayingOpen = true }
-            .padding(start = 14.dp, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Artwork(t.album.picUrl, 68.dp, corner = 10.dp, px = 160)
-        Spacer(Modifier.width(18.dp))
-        Column(Modifier.weight(1f)) {
-            Label(t.name, 25.sp, c.label, FontWeight.SemiBold)
-            Label(t.artistNames, 20.sp, c.secondary)
+
+    val position = remember { mutableLongStateOf(0L) }
+    val duration = remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            position.longValue = PlayerHub.positionMs()
+            duration.longValue = PlayerHub.durationMs()
+            delay(1000)
         }
-        BigIcon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 48.dp, touch = 84.dp) { PlayerHub.togglePlay() }
-        BigIcon(Icons.Rounded.FastForward, 48.dp, touch = 84.dp) { PlayerHub.next() }
+    }
+    val open = { nav.nowPlayingOpen = true }
+    val isLiked = t.id in liked
+
+    if (!wide) {
+        Row(
+            Modifier
+                .padding(start = 22.dp, end = 22.dp, bottom = 12.dp)
+                .fillMaxWidth()
+                .height(100.dp)
+                .background(c.bar, RoundedCornerShape(26.dp))
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OemPlayButton(playing, 72.dp) { PlayerHub.togglePlay() }
+            OemIconButton(OemIcon.Next, "下一首", touch = 68.dp) { PlayerHub.next() }
+            Column(Modifier.weight(1f).pressable(onClick = open).padding(horizontal = 12.dp), horizontalAlignment = Alignment.End) {
+                Text(t.name, color = c.text, fontSize = 25.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(t.artistNames, color = c.sub, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Artwork(t.album.picUrl, 68.dp, Modifier.pressable(onClick = open), corner = 14.dp, px = 160)
+        }
+        return
+    }
+
+    Row(
+        Modifier
+            .padding(start = 14.dp, end = 24.dp, bottom = 22.dp)
+            .fillMaxWidth()
+            .height(108.dp)
+            .background(c.bar, RoundedCornerShape(28.dp))
+            .padding(horizontal = 26.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        OemIconButton(OemIcon.Previous, "上一首") { PlayerHub.previous() }
+        OemPlayButton(playing, 76.dp) { PlayerHub.togglePlay() }
+        OemIconButton(OemIcon.Next, "下一首") { PlayerHub.next() }
+        OemIconButton(OemIcon.Heart, if (isLiked) "取消喜欢" else "喜欢", tint = if (isLiked) c.green else c.text, filled = isLiked) {
+            AccountStore.toggleLike(t, PlayerHub::toast)
+        }
+        OemIconButton(OemIcon.More, "更多", tint = c.sub) { nav.sheetTrack = t }
+        Column(Modifier.weight(1f).pressable(onClick = open).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                val clock by remember { derivedStateOf { formatDuration(position.longValue) + " / " + formatDuration(duration.longValue) } }
+                Text(clock, color = c.sub, fontSize = 20.sp, maxLines = 1)
+                Spacer(Modifier.width(16.dp))
+                Text(t.artistNames, color = c.sub, fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(12.dp))
+                Text(t.name, color = c.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            }
+            val trackColor = c.track
+            val fill = c.green
+            Box(
+                Modifier.fillMaxWidth().height(6.dp).drawBehind {
+                    val r = CornerRadius(size.height / 2)
+                    drawRoundRect(trackColor, Offset(0f, 0f), size, r)
+                    val d = duration.longValue
+                    val f = if (d > 0) (position.longValue.toFloat() / d).coerceIn(0f, 1f) else 0f
+                    if (f > 0f) drawRoundRect(fill, Offset(0f, 0f), Size(size.width * f, size.height), r)
+                },
+            )
+        }
+        Artwork(t.album.picUrl, 72.dp, Modifier.pressable(onClick = open), corner = 16.dp, px = 160)
     }
 }
 
@@ -324,7 +384,7 @@ private fun StatusHost() {
     LaunchedEffect(status) {
         status?.let { displayedText = it.text }
     }
-    Box(Modifier.fillMaxSize().padding(top = 28.dp), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().padding(top = 40.dp), contentAlignment = Alignment.TopCenter) {
         AnimatedVisibility(visible = status != null, enter = fadeIn(), exit = fadeOut()) {
             Text(
                 displayedText,
@@ -351,7 +411,7 @@ private fun ToastHost() {
             message = null
         }
     }
-    Box(Modifier.fillMaxSize().padding(top = 100.dp), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().padding(top = 112.dp), contentAlignment = Alignment.TopCenter) {
         AnimatedVisibility(visible = message != null, enter = fadeIn(), exit = fadeOut()) {
             Text(
                 message.orEmpty(),
