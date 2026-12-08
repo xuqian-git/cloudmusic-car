@@ -14,8 +14,10 @@ android {
         applicationId = "com.cloudmusic.car"
         minSdk = 28
         targetSdk = 35
-        versionCode = 203
-        versionName = "2.0.3"
+        versionCode = 204
+        versionName = "2.0.4"
+        // 只出车机用的两种架构：无损解码库只有这两种，别的架构留着反而会装上缺库的包
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     // 正式签名：读取工程根目录的 keystore.properties（不入库）；缺失时回退到 debug 签名
@@ -58,6 +60,9 @@ android {
     sourceSets {
         getByName("main").java.srcDir("../shared/nowplaying/src/main/java")
         getByName("main").java.srcDir("../shared/enginelink/src/main/java")
+        // 无损软件解码器（media3 decoder-flac 源码 + libflacJNI）：车机自带的高通 FLAC 解码器解不出高码率文件
+        getByName("main").java.srcDir("../shared/flac/src/main/java")
+        getByName("main").jniLibs.srcDir("../shared/flac/jniLibs")
         getByName("test").java.srcDir("../shared/nowplaying/src/test/java")
     }
 }
@@ -75,6 +80,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
 
     implementation("androidx.media3:media3-exoplayer:1.4.1")
+    // shared/flac 的源码用到的注解，只在编译时要
+    compileOnly("org.checkerframework:checker-qual:3.43.0")
     implementation("androidx.media3:media3-session:1.4.1")
     implementation("androidx.media3:media3-datasource-okhttp:1.4.1")
 

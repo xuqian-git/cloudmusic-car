@@ -38,10 +38,11 @@ import com.paopao.music.nowplaying.NowPlayingScreen as SharedNowPlayingScreen
 
 /** 播放页本体在共用源码 shared/nowplaying；这里只把本功能包的播放器接进去。 */
 @Composable
-fun NowPlayingScreen(onClose: () -> Unit) {
+fun NowPlayingScreen(nav: com.kugoumusic.car.ui.Nav, onClose: () -> Unit) {
     val buffering by PlayerHub.isBuffering.collectAsState()
     Box(Modifier.fillMaxSize()) {
-        SharedNowPlayingScreen(PlayerSource, K.colors.accent, onClose)
+        val actions = androidx.compose.runtime.remember(nav) { com.kugoumusic.car.ui.playerActions(nav) }
+        SharedNowPlayingScreen(PlayerSource, K.colors.accent, onClose, actions)
         AnimatedVisibility(
             visible = buffering,
             enter = fadeIn(),

@@ -32,7 +32,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
@@ -365,9 +368,15 @@ internal fun MainControls(
     }
 }
 
-/** 红心 / 随机 / 循环（私人 FM 时换成不喜欢）/ 播放队列。 */
+/**
+ * 红心 / 随机 / 循环（私人 FM 时换成不喜欢）/ 播放队列。
+ * [like] = false：红心已经放在封面下面那排里了，这里不再放。[onAdd] 不为空时红心后面多一个「加歌单」（窄屏用）。
+ */
 @Composable
-internal fun secondaryButtons(source: NowPlayingSource, accent: Color, g: Grid, onQueue: () -> Unit): List<@Composable () -> Unit> {
+internal fun secondaryButtons(
+    source: NowPlayingSource, accent: Color, g: Grid, onQueue: () -> Unit,
+    like: Boolean = true, onAdd: ((Long) -> Unit)? = null,
+): List<@Composable () -> Unit> {
     val track by source.current.collectAsState()
     val liked by source.likedIds.collectAsState()
     val fm by source.isFm.collectAsState()
@@ -375,7 +384,7 @@ internal fun secondaryButtons(source: NowPlayingSource, accent: Color, g: Grid, 
     val isLiked = track?.id?.let { it in liked } == true
     val size = 3f
     val touch = 7f
-    val like: @Composable () -> Unit = {
+    val heart: @Composable () -> Unit = {
         IconButton(if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, g, size, touch, if (isLiked) accent else Dim, contentDescription = "喜欢") {
             track?.let { source.toggleLike(it.id) }
         }
@@ -383,23 +392,58 @@ internal fun secondaryButtons(source: NowPlayingSource, accent: Color, g: Grid, 
     val queue: @Composable () -> Unit = {
         IconButton(Icons.AutoMirrored.Rounded.QueueMusic, g, size, touch, Dim, contentDescription = "播放队列", onClick = onQueue)
     }
-    return if (fm) {
-        listOf(like, { IconButton(Icons.Rounded.ThumbDown, g, size * 0.92f, touch, Dim, contentDescription = "不喜欢") { source.fmTrash() } }, queue)
+    val add: (@Composable () -> Unit)? = onAdd?.let { action ->
+        { IconButton(Icons.AutoMirrored.Rounded.PlaylistAdd, g, size * 1.08f, touch, Dim, contentDescription = "加到歌单") { track?.let { action(it.id) } } }
+    }
+    val mode: @Composable () -> Unit = if (fm) {
+        { IconButton(Icons.Rounded.ThumbDown, g, size * 0.92f, touch, Dim, contentDescription = "不喜欢") { source.fmTrash() } }
     } else {
-        listOf(
-            like,
-            {
-                IconButton(
-                    when (playMode) {
-                        PlayModes.REPEAT_ONE -> Icons.Rounded.RepeatOne
-                        PlayModes.SHUFFLE -> Icons.Rounded.Shuffle
-                        else -> Icons.Rounded.Repeat
-                    }, g, size, touch,
-                    if (playMode != PlayModes.SEQUENTIAL) accent else Dim, contentDescription = "播放模式",
-                ) { source.cyclePlayMode() }
-            },
-            queue,
-        )
+        {
+            IconButton(
+                when (playMode) {
+                    PlayModes.REPEAT_ONE -> Icons.Rounded.RepeatOne
+                    PlayModes.SHUFFLE -> Icons.Rounded.Shuffle
+                    else -> Icons.Rounded.Repeat
+                }, g, size, touch,
+                if (playMode != PlayModes.SEQUENTIAL) accent else Dim, contentDescription = "播放模式",
+            ) { source.cyclePlayMode() }
+        }
+    }
+    return listOfNotNull(heart.takeIf { like }, add, mode, queue)
+}
+
+/**
+ * 封面下面那排：喜欢 / 加歌单 / 歌手 / 专辑（宽屏和超宽屏；窄屏放不下，只在底部加一个「加歌单」）。
+ * 四个等宽，总宽由 [modifier] 定（和封面一样宽）。
+ */
+@Composable
+internal fun TrackActionRow(source: NowPlayingSource, actions: NowPlayingActions, accent: Color, g: Grid, modifier: Modifier = Modifier) {
+    val track by source.current.collectAsState()
+    val liked by source.likedIds.collectAsState()
+    val isLiked = track?.id?.let { it in liked } == true
+    val id = { block: (Long) -> Unit -> track?.let { block(it.id) }; Unit }
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(g(1.2f))) {
+        ActionPill(if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (isLiked) "已喜欢" else "喜欢", g, if (isLiked) accent else Color.White, Modifier.weight(1f)) { id(source::toggleLike) }
+        ActionPill(Icons.AutoMirrored.Rounded.PlaylistAdd, "加歌单", g, Color.White, Modifier.weight(1f)) { id(actions.addToPlaylist) }
+        ActionPill(Icons.Rounded.PersonOutline, "歌手", g, Color.White, Modifier.weight(1f)) { id(actions.openArtist) }
+        ActionPill(Icons.Rounded.Album, "专辑", g, Color.White, Modifier.weight(1f)) { id(actions.openAlbum) }
+    }
+}
+
+@Composable
+private fun ActionPill(icon: ImageVector, label: String, g: Grid, iconTint: Color, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier
+            .height(g(6.6f))
+            .clip(RoundedCornerShape(g(1.7f)))
+            .background(Color.White.copy(alpha = 0.13f))
+            .pressable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, null, tint = iconTint, modifier = Modifier.size(g(2.5f)))
+        Spacer(Modifier.width(g(0.7f)))
+        Text(label, color = Color.White, fontSize = g.sp(1.9f), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 

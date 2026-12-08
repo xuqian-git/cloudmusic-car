@@ -47,6 +47,16 @@ object PlayModes {
     const val SHUFFLE = 2
 }
 
+/**
+ * 播放页封面下面那排歌曲操作（加歌单 / 歌手 / 专辑）交给宿主做：选歌单、跳页面都是宿主的界面。
+ * 参数是歌曲 id。不传这个对象时播放页不显示这排按钮。
+ */
+class NowPlayingActions(
+    val addToPlaylist: (Long) -> Unit,
+    val openArtist: (Long) -> Unit,
+    val openAlbum: (Long) -> Unit,
+)
+
 interface NowPlayingSource {
     val current: StateFlow<NowPlayingTrack?>
     val isPlaying: StateFlow<Boolean>

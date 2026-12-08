@@ -69,8 +69,10 @@ fun TrackSheet(nav: Nav, track: Track, onClose: () -> Unit) {
     val profile by AccountStore.profile.collectAsState()
     val playlists by AccountStore.playlists.collectAsState()
     // 0 = 四个操作，1 = 选歌单，2 = 选歌手（合唱时）
-    var page by remember(track.id) { mutableIntStateOf(0) }
-    BackHandler { if (page != 0) page = 0 else onClose() }
+    // 从播放页的「加歌单」「歌手」直接进来时停在对应那页，返回就是关掉
+    val startPage = remember(track.id) { nav.sheetStartPage.also { nav.sheetStartPage = 0 } }
+    var page by remember(track.id) { mutableIntStateOf(startPage) }
+    BackHandler { if (page != startPage) page = 0 else onClose() }
 
     val artists = remember(track) { track.artists.filter { it.id > 0 } }
     val mine = remember(playlists, profile) { playlists.filter { it.creatorId == profile?.userId && !it.isLikedSongs } }
@@ -100,7 +102,7 @@ fun TrackSheet(nav: Nav, track: Track, onClose: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                if (page == 0) {
+                if (page == startPage) {
                     OemCircleButton(OemIcon.Close, "关闭", onClick = onClose)
                 } else {
                     OemCircleButton(OemIcon.Back, "返回") { page = 0 }
@@ -209,3 +211,49 @@ private fun PickRow(title: String, sub: String?, cover: String?, onClick: () -> 
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
     }
 }
+
+/** 播放页封面下面那排按钮（加歌单 / 歌手 / 专辑）：规则和操作面板里的同名按钮一样。 */
+fun playerActions(nav: Nav) = com.paopao.music.nowplaying.NowPlayingActions(
+    addToPlaylist = { id ->
+        playerTrack(id)?.let { track ->
+            val profile = AccountStore.profile.value
+            val mine = AccountStore.playlists.value.filter { it.creatorId == profile?.userId && !it.isLikedSongs }
+            when {
+                !AccountStore.loggedIn.value -> PlayerHub.toast("登录后才能用")
+                mine.isEmpty() -> PlayerHub.toast("还没有自己建的歌单，先在手机上建一个")
+                else -> {
+                    nav.sheetStartPage = 1
+                    nav.sheetTrack = track
+                }
+            }
+        }
+    },
+    openArtist = { id ->
+        playerTrack(id)?.let { track ->
+            val artists = track.artists.filter { it.id > 0 }
+            when (artists.size) {
+                0 -> PlayerHub.toast("这首歌没有歌手主页")
+                1 -> {
+                    nav.nowPlayingOpen = false
+                    nav.open(Route.ArtistPage(artists[0].id, artists[0].name))
+                }
+                else -> {
+                    nav.sheetStartPage = 2
+                    nav.sheetTrack = track
+                }
+            }
+        }
+    },
+    openAlbum = { id ->
+        playerTrack(id)?.let { track ->
+            if (track.album.id > 0) {
+                nav.nowPlayingOpen = false
+                nav.open(Route.AlbumPage(track.album.id, track.album.name, track.album.picUrl))
+            } else {
+                PlayerHub.toast("这首歌没有专辑页")
+            }
+        }
+    },
+)
+
+private fun playerTrack(id: Long): Track? = PlayerHub.current.value?.takeIf { it.id == id }

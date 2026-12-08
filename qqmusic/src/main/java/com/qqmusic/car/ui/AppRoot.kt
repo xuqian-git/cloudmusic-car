@@ -114,7 +114,7 @@ fun AppRoot(embedded: Boolean = false, guest: Boolean = false, openPlayer: Boole
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
                 // 播放页沿用以前的沉浸样式（与 QQ / 酷狗共用），自己处理系统栏留白
-                NowPlayingScreen(onClose = { nav.nowPlayingOpen = false })
+                NowPlayingScreen(nav, onClose = { nav.nowPlayingOpen = false })
             }
             AnimatedVisibility(visible = nav.sheetTrack != null, enter = fadeIn(), exit = fadeOut()) {
                 // 关的时候面板还要淡出一会儿，留住最后那首歌

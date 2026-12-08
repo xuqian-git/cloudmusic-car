@@ -36,6 +36,9 @@ class Nav {
     /** 正开着操作面板的那首歌。 */
     var sheetTrack by mutableStateOf<com.qqmusic.car.api.Track?>(null)
 
+    /** 操作面板打开时先停在哪一页：0 = 四个操作，1 = 选歌单，2 = 选歌手（播放页的按钮直接进后两页）。 */
+    var sheetStartPage = 0
+
     /** 「推荐」「我的」各自停在哪个标签页。 */
     var homeTab by mutableIntStateOf(0)
     var mineTab by mutableIntStateOf(0)

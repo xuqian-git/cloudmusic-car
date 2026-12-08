@@ -77,7 +77,7 @@ private const val UltraWideRatio = 1.55f
  * - 竖屏左滑进歌词页、右滑回封面；横屏和超宽屏封面与歌词同屏。
  */
 @Composable
-fun NowPlayingScreen(source: NowPlayingSource, accent: Color, onClose: () -> Unit) {
+fun NowPlayingScreen(source: NowPlayingSource, accent: Color, onClose: () -> Unit, actions: NowPlayingActions? = null) {
     val track by source.current.collectAsState()
     var showQueue by remember { mutableStateOf(false) }
     val clock = rememberPlaybackClock(source)
@@ -99,9 +99,9 @@ fun NowPlayingScreen(source: NowPlayingSource, accent: Color, onClose: () -> Uni
             } else {
                 val switcher = rememberTrackSwitcher(source, t)
                 when {
-                    ratio < 1f -> PortraitLayout(source, accent, clock, switcher, g, maxWidth) { showQueue = true }
-                    ratio < UltraWideRatio -> LandscapeLayout(source, accent, clock, switcher, g, maxWidth) { showQueue = true }
-                    else -> UltraWideLayout(source, accent, clock, switcher, g, maxWidth) { showQueue = true }
+                    ratio < 1f -> PortraitLayout(source, accent, clock, switcher, g, maxWidth, actions) { showQueue = true }
+                    ratio < UltraWideRatio -> LandscapeLayout(source, accent, clock, switcher, g, maxWidth, actions) { showQueue = true }
+                    else -> UltraWideLayout(source, accent, clock, switcher, g, maxWidth, actions) { showQueue = true }
                 }
             }
             CloseButton(g, onClose)
@@ -298,6 +298,7 @@ private fun PortraitLayout(
     switcher: TrackSwitcher,
     g: Grid,
     width: Dp,
+    actions: NowPlayingActions?,
     onQueue: () -> Unit,
 ) {
     val track = source.current.collectAsState().value ?: return
@@ -407,7 +408,7 @@ private fun PortraitLayout(
                 modifier = Modifier.align(Alignment.CenterHorizontally), gap = 3f,
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                secondaryButtons(source, accent, g, onQueue).forEach { it() }
+                secondaryButtons(source, accent, g, onQueue, onAdd = actions?.addToPlaylist).forEach { it() }
             }
         }
     }
@@ -480,6 +481,7 @@ private fun LandscapeLayout(
     switcher: TrackSwitcher,
     g: Grid,
     width: Dp,
+    actions: NowPlayingActions?,
     onQueue: () -> Unit,
 ) {
     val track = source.current.collectAsState().value ?: return
@@ -502,8 +504,12 @@ private fun LandscapeLayout(
         }
         TitleBlock(
             track, g,
-            modifier = Modifier.padding(start = g(6f), top = g(12f) + cover + g(3f)).width(cover),
+            modifier = Modifier.padding(start = g(6f), top = g(12f) + cover + g(2.4f)).width(cover),
         )
+        // 喜欢 / 加歌单 / 歌手 / 专辑：歌名下面一排，和封面一样宽
+        if (actions != null) {
+            TrackActionRow(source, actions, accent, g, Modifier.padding(start = g(6f), top = g(12f) + cover + g(11.4f)).width(cover))
+        }
         LyricsList(
             source, clock, g,
             Modifier.padding(start = lyricsStart, end = g(6f), top = g(6f), bottom = g(26f)).fillMaxSize(),
@@ -521,7 +527,8 @@ private fun LandscapeLayout(
             verticalArrangement = Arrangement.spacedBy(g(0.6f)),
         ) {
             ProgressBar(source, clock, g, inline = true, modifier = Modifier.fillMaxWidth())
-            val buttons = secondaryButtons(source, accent, g, onQueue)
+            // 红心在上面那排里时，这里左边放播放模式
+            val buttons = secondaryButtons(source, accent, g, onQueue, like = actions == null)
             Box(Modifier.fillMaxWidth()) {
                 Row(Modifier.align(Alignment.CenterStart)) { buttons.first()() }
                 MainControls(
@@ -545,6 +552,7 @@ private fun UltraWideLayout(
     switcher: TrackSwitcher,
     g: Grid,
     width: Dp,
+    actions: NowPlayingActions?,
     onQueue: () -> Unit,
 ) {
     val track = source.current.collectAsState().value ?: return
@@ -560,13 +568,17 @@ private fun UltraWideLayout(
             Modifier
                 .align(Alignment.CenterStart)
                 .offset(x = g(3f))
-                .size(stageWidth, cover + g(20f))
+                .size(stageWidth, cover + g(if (actions != null) 29f else 20f))
                 .switchGesture(switcher),
         ) { t, _ ->
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Cover(source, t.coverUrl, cover, g(1.8f), elevation = g(2.6f))
                 Spacer(Modifier.height(g(3.4f)))
                 TitleBlock(t, g, titleSize = 4.4f, align = TextAlign.Center, metaScale = 1.2f, modifier = Modifier.width(cover))
+                if (actions != null) {
+                    Spacer(Modifier.height(g(2.2f)))
+                    TrackActionRow(source, actions, accent, g, Modifier.width(cover))
+                }
             }
         }
         Column(Modifier.fillMaxHeight().padding(start = rightStart, end = g(6f))) {
@@ -591,7 +603,7 @@ private fun UltraWideLayout(
                     onPrevious = { switcher.skipPrevious() }, onNext = { switcher.skipNext() },
                     playSize = 7.6f, skipSize = 5f, gap = 2.4f,
                 )
-                Row { secondaryButtons(source, accent, g, onQueue).forEach { it() } }
+                Row { secondaryButtons(source, accent, g, onQueue, like = actions == null).forEach { it() } }
             }
         }
     }
