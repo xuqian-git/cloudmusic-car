@@ -273,12 +273,14 @@ object KuGouMusicApi {
     private val openApi = mapOf("x-router" to "openapi.kugou.com")
 
     /** 新碟上架。area：chn 华语 / eur 欧美 / kor 韩国 / jpn 日本。 */
+    /** 新碟：老的专辑列表接口，按地区分页；推荐专辑那个新接口每个地区只给 3 张。 */
     suspend fun newAlbums(area: String = "chn", limit: Int = 60): List<AlbumInfo> {
-        val body = JSONObject().put("apiver", 20).put("token", KuGouMusicClient.credential?.token.orEmpty())
-            .put("page", 1).put("pagesize", limit).put("withpriv", 1).toString()
-        val root = KuGouMusicClient.request("/musicadservice/v1/mobile_newalbum_sp", "POST", body = body)
-        val data = root.optJSONObject("data") ?: root
-        return registerAlbums((data.optJSONArray(area) ?: data.optJSONArray("chn")).objects().map(AlbumInfo::parse).filter { it.id > 0 })
+        val type = when (area) { "eur" -> 2; "kor" -> 4; "jpn" -> 5; else -> 1 }
+        val root = KuGouMusicClient.request(
+            "/api/v3/album/list", "GET", mapOf("page" to 1, "pagesize" to limit, "type" to type, "plat" to 0),
+            headers = mapOf("x-router" to "mobilecdnbj.kugou.com"),
+        )
+        return registerAlbums((root.optJSONObject("data") ?: root).optJSONArray("info").objects().map(AlbumInfo::parse).filter { it.id > 0 })
     }
 
     class AlbumDetail(val info: AlbumInfo, val tracks: List<Track>)
@@ -289,10 +291,17 @@ object KuGouMusicApi {
             .toString()
         val detail = KuGouMusicClient.request("/kmr/v2/albums", "POST", body = detailBody, headers = openApi + ("kg-tid" to "255"))
         val basic = detail.optJSONArray("data").objects().firstOrNull() ?: JSONObject().put("album_id", id)
-        val songsBody = JSONObject().put("album_id", id).put("is_buy", "").put("page", 1).put("pagesize", 300).toString()
-        val songs = KuGouMusicClient.request("/v1/album_audio/lite", "POST", body = songsBody, headers = openApi + ("kg-tid" to "255"))
-        val songData = songs.optJSONObject("data") ?: songs
-        val raw = songData.arrayAny("songs", "list", "info").objects()
+        // 这个接口一页最多 50 首，再大就报参数错；专辑一般一页就完，合集最多翻 4 页
+        var songData = JSONObject()
+        val raw = ArrayList<JSONObject>()
+        for (page in 1..4) {
+            val songsBody = JSONObject().put("album_id", id).put("is_buy", "").put("page", page).put("pagesize", 50).toString()
+            val songs = KuGouMusicClient.request("/v1/album_audio/lite", "POST", body = songsBody, headers = openApi + ("kg-tid" to "255"))
+            songData = songs.optJSONObject("data") ?: songs
+            val part = songData.arrayAny("songs", "list", "info").objects()
+            raw += part
+            if (part.size < 50 || raw.size >= songData.longAny("total")) break
+        }
         raw.forEach { rememberAuthors(it.optJSONArray("authors")) }
         val info = AlbumInfo.parse(basic).let { it.copy(id = id, size = songData.longAny("total").toInt().takeIf { n -> n > 0 } ?: raw.size) }
         val tracks = register(raw.map { Track.parse(flattenSong(it)) }.filter { it.mid.isNotBlank() }.map {
