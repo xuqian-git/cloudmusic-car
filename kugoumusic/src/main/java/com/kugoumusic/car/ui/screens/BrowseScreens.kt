@@ -70,13 +70,14 @@ fun MyPlaylistsScreen(nav: Nav) {
     val playlists by AccountStore.playlists.collectAsState()
     val profile by AccountStore.profile.collectAsState()
     val landscape = LocalLandscape.current
+    val inTabs = com.kugoumusic.car.ui.LocalInTabs.current
     val mine = playlists.filter { it.creatorId == profile?.userId && !it.isLikedSongs }
     val subscribed = playlists.filter { it.creatorId != profile?.userId }
     PlaylistGrid(nav) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             LargeTitle(if (landscape) "我的歌单" else "资料库", Modifier.padding(bottom = 22.dp))
         }
-        if (!landscape) {
+        if (!landscape && !inTabs) {
             // 竖屏没有侧边栏，把资料库入口放在这里
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.padding(bottom = 30.dp)) {

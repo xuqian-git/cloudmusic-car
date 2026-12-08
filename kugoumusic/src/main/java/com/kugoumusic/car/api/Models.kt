@@ -87,6 +87,66 @@ data class Playlist(
     val isLikedSongs: Boolean get() = specialType == 5
 }
 
+/**
+ * 歌手卡片 / 歌手主页头部。酷狗的歌曲里只有歌手名字没有编号，所以 [id] 统一用名字算出来的 [stableId]，
+ * 和歌曲里的 [Artist.id] 对得上；真正的歌手编号 [authorId] 由接口层另外记着。
+ */
+data class ArtistInfo(
+    val id: Long,
+    val name: String,
+    val picUrl: String?,
+    val albumSize: Int,
+    val musicSize: Int,
+    val followed: Boolean = false,
+    val authorId: Long = 0,
+) {
+    companion object {
+        fun parse(o: JSONObject): ArtistInfo {
+            val name = o.stringAny("author_name", "AuthorName", "singername", "nickname", "name").stripHighlight()
+            return ArtistInfo(
+                id = stableId(name),
+                name = name,
+                picUrl = o.stringAny("sizable_avatar", "Avatar", "imgurl", "pic", "k_pic", "avatar").ifBlank { null },
+                albumSize = o.longAny("album_count", "AlbumCount", "albumcount").toInt(),
+                musicSize = o.longAny("song_count", "AudioCount", "songcount").toInt(),
+                authorId = o.longAny("author_id", "AuthorId", "singerid"),
+            )
+        }
+    }
+}
+
+/** 专辑卡片 / 专辑页头部。[id] 是酷狗的专辑编号。 */
+data class AlbumInfo(
+    val id: Long,
+    val name: String,
+    val picUrl: String?,
+    val artistId: Long,
+    val artistName: String,
+    val publishTime: Long,
+    val size: Int,
+    val authorId: Long = 0,
+) {
+    companion object {
+        fun parse(o: JSONObject): AlbumInfo {
+            val author = (o.optJSONArray("authors") ?: o.optJSONArray("singers")).objects().firstOrNull()
+            val artistName = (author?.stringAny("author_name", "name").orEmpty().ifBlank { o.stringAny("author_name", "singername", "singer") }).stripHighlight()
+            return AlbumInfo(
+                id = o.longAny("album_id", "albumid", "AlbumID"),
+                name = o.stringAny("album_name", "albumname", "AlbumName").stripHighlight(),
+                picUrl = o.stringAny("sizable_cover", "imgurl", "img", "cover").takeIf { it.startsWith("http") },
+                artistId = stableId(artistName),
+                artistName = artistName,
+                publishTime = runCatching {
+                    java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                        .parse(o.stringAny("publish_date", "publishtime", "publish_time").take(10))?.time
+                }.getOrNull() ?: 0L,
+                size = o.longAny("songcount", "song_count", "audio_count").toInt(),
+                authorId = author?.longAny("author_id", "id") ?: o.longAny("singerid", "author_id"),
+            )
+        }
+    }
+}
+
 data class Profile(val userId: Long, val nickname: String, val avatarUrl: String?, val vipType: Int)
 data class LyricLine(
     val timeMs: Long,
@@ -135,7 +195,7 @@ internal fun stableId(value: String): Long {
     return BigInteger(1, bytes.copyOfRange(0, 8)).and(BigInteger.valueOf(Long.MAX_VALUE)).toLong().coerceAtLeast(1)
 }
 
-private fun String.stripHighlight(): String = replace(Regex("</?em>"), "").replace("&amp;", "&")
+internal fun String.stripHighlight(): String = replace(Regex("</?em>"), "").replace("&amp;", "&")
 
 private fun String.removeSuffixIgnoreCase(suffix: String): String =
     if (endsWith(suffix, ignoreCase = true)) dropLast(suffix.length) else this

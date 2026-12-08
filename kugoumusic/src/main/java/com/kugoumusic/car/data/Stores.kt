@@ -38,8 +38,35 @@ object Settings {
     private val _quality = MutableStateFlow(AudioQuality.EXHIGH)
     val quality: StateFlow<AudioQuality> = _quality.asStateFlow()
 
+    /** 歌曲之间淡入淡出：开关、叠几秒、手动切歌时要不要也叠。 */
+    private val _crossfade = MutableStateFlow(false)
+    val crossfade: StateFlow<Boolean> = _crossfade.asStateFlow()
+    private val _crossfadeSeconds = MutableStateFlow(5)
+    val crossfadeSeconds: StateFlow<Int> = _crossfadeSeconds.asStateFlow()
+    private val _crossfadeManual = MutableStateFlow(false)
+    val crossfadeManual: StateFlow<Boolean> = _crossfadeManual.asStateFlow()
+    val crossfadeChoices = listOf(3, 5, 8, 12)
+
+    fun setCrossfade(on: Boolean) {
+        _crossfade.value = on
+        prefs.edit().putBoolean("crossfade", on).apply()
+    }
+
+    fun setCrossfadeSeconds(seconds: Int) {
+        _crossfadeSeconds.value = seconds
+        prefs.edit().putInt("crossfade_seconds", seconds).apply()
+    }
+
+    fun setCrossfadeManual(on: Boolean) {
+        _crossfadeManual.value = on
+        prefs.edit().putBoolean("crossfade_manual", on).apply()
+    }
+
     fun init(context: Context) {
         prefs = context.getSharedPreferences("kugoumusic_settings", Context.MODE_PRIVATE)
+        _crossfade.value = prefs.getBoolean("crossfade", false)
+        _crossfadeSeconds.value = prefs.getInt("crossfade_seconds", 5).takeIf { it in crossfadeChoices } ?: 5
+        _crossfadeManual.value = prefs.getBoolean("crossfade_manual", false)
         _quality.value = AudioQuality.entries.firstOrNull { it.level == prefs.getString("quality", null) }
             ?: AudioQuality.EXHIGH
     }

@@ -4,7 +4,9 @@ import com.paopao.music.nowplaying.LyricWord
 import android.content.Context
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
-import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.Cache
+import androidx.media3.datasource.cache.CacheEvictor
+import androidx.media3.datasource.cache.CacheSpan
 import androidx.media3.datasource.cache.SimpleCache
 import coil.ImageLoader
 import coil.annotation.ExperimentalCoilApi
@@ -33,7 +35,23 @@ data class MusicCacheStats(
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 @kotlin.OptIn(ExperimentalCoilApi::class)
 object MusicCache {
-    private const val AUDIO_MAX_BYTES = 5L * 1024 * 1024 * 1024
+    private const val GB = 1024L * 1024 * 1024
+    /** 音乐缓存上限可选的几档（GB）；默认 2，最大 10。 */
+    val audioLimitChoices = listOf(1, 2, 5, 10)
+    private const val AUDIO_DEFAULT_GB = 2
+    private val evictor = AdjustableLruEvictor(AUDIO_DEFAULT_GB * GB)
+    private var limitPrefs: android.content.SharedPreferences? = null
+    private val _audioLimitGb = MutableStateFlow(AUDIO_DEFAULT_GB)
+    val audioLimitGb: StateFlow<Int> = _audioLimitGb.asStateFlow()
+
+    /** 改上限：调小时马上把最久没听的删到新上限以内。 */
+    suspend fun setAudioLimitGb(gb: Int) = withContext(Dispatchers.IO) {
+        if (gb !in audioLimitChoices) return@withContext
+        _audioLimitGb.value = gb
+        limitPrefs?.edit()?.putInt("cache_max_gb", gb)?.apply()
+        if (ownsAudio) runCatching { evictor.setMaxBytes(audio, gb * GB) }
+        refreshStats()
+    }
     private const val IMAGE_MAX_BYTES = 256L * 1024 * 1024
     private const val LOW_SPACE_BYTES = 1L * 1024 * 1024 * 1024
     private const val TARGET_FREE_BYTES = 2L * 1024 * 1024 * 1024
@@ -58,10 +76,13 @@ object MusicCache {
         val appContext = context.applicationContext
         root = File(appContext.cacheDir, "kugoumusic").apply { mkdirs() }
         lyricDir = File(root, "lyrics").apply { mkdirs() }
+        limitPrefs = appContext.getSharedPreferences("kugoumusic_settings", Context.MODE_PRIVATE)
+        _audioLimitGb.value = limitPrefs!!.getInt("cache_max_gb", AUDIO_DEFAULT_GB).takeIf { it in audioLimitChoices } ?: AUDIO_DEFAULT_GB
+        evictor.maxBytes = _audioLimitGb.value * GB
         if (ownsAudio) {
             audio = SimpleCache(
                 File(root, "audio").apply { mkdirs() },
-                LeastRecentlyUsedCacheEvictor(AUDIO_MAX_BYTES),
+                evictor,
                 StandaloneDatabaseProvider(appContext),
             )
         }
@@ -223,5 +244,52 @@ private fun JSONArray?.toLyricWords(): List<LyricWord> {
     return (0 until length()).mapNotNull { i ->
         val w = optJSONArray(i) ?: return@mapNotNull null
         LyricWord(w.optString(0), w.optLong(1), w.optLong(2)).takeIf { it.text.isNotEmpty() }
+    }
+}
+
+/**
+ * 和 media3 自带的「最久没用的先删」一样，只是上限可以在运行中改（自带的那个上限写死在构造里）。
+ */
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
+private class AdjustableLruEvictor(@Volatile var maxBytes: Long) : CacheEvictor {
+    private val spans = java.util.TreeSet<CacheSpan> { a, b ->
+        val byTime = a.lastTouchTimestamp.compareTo(b.lastTouchTimestamp)
+        if (byTime != 0) byTime else a.compareTo(b)
+    }
+    private var currentSize = 0L
+
+    override fun requiresCacheSpanTouches() = true
+    override fun onCacheInitialized() = Unit
+
+    override fun onStartFile(cache: Cache, key: String, position: Long, length: Long) {
+        if (length != androidx.media3.common.C.LENGTH_UNSET.toLong()) evict(cache, length)
+    }
+
+    @Synchronized
+    override fun onSpanAdded(cache: Cache, span: CacheSpan) {
+        spans.add(span)
+        currentSize += span.length
+        evict(cache, 0)
+    }
+
+    @Synchronized
+    override fun onSpanRemoved(cache: Cache, span: CacheSpan) {
+        if (spans.remove(span)) currentSize -= span.length
+    }
+
+    override fun onSpanTouched(cache: Cache, oldSpan: CacheSpan, newSpan: CacheSpan) {
+        onSpanRemoved(cache, oldSpan)
+        onSpanAdded(cache, newSpan)
+    }
+
+    fun setMaxBytes(cache: Cache, bytes: Long) {
+        maxBytes = bytes
+        // 缓存回调我们时是先拿缓存的锁再拿我们的锁，这里也按同样的顺序拿，免得互相等死
+        synchronized(cache) { evict(cache, 0) }
+    }
+
+    @Synchronized
+    private fun evict(cache: Cache, required: Long) {
+        while (currentSize + required > maxBytes && spans.isNotEmpty()) cache.removeSpan(spans.first())
     }
 }

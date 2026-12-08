@@ -180,6 +180,8 @@ object PlayerHub {
     private var continuousPlaybackMs = 0L
     private var lastTrack: Track? = null
     private var initialized = false
+    private var crossfader: Crossfader? = null
+    private var crossfadeAdvance = false
 
     @Synchronized
     fun init(context: Context) {
@@ -204,21 +206,37 @@ object PlayerHub {
                 }
         }.getOrDefault(false)
         val resolving = ResolvingDataSource.Factory(cached) { spec -> resolve(spec) }
-        val renderers = DefaultRenderersFactory(context)
+        fun renderers() = DefaultRenderersFactory(context)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
             .setEnableDecoderFallback(true)
-        player = ExoPlayer.Builder(context, renderers)
+        val audioAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
+        // 主、副两个播放器共用一个音频会话：均衡器挂在会话上，淡入淡出叠着放时两边都生效
+        val audioSessionId = (context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).generateAudioSessionId()
+        player = ExoPlayer.Builder(context, renderers())
             .setMediaSourceFactory(DefaultMediaSourceFactory(resolving))
-            .setAudioAttributes(
-                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
-                /* handleAudioFocus = */ true,
-            )
+            .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             // 「上一首」永远切到上一首，不按默认规则放过 3 秒就改成从头重放；桌面底栏、方向盘走的也是它。
             .setMaxSeekToPreviousPositionMs(Long.MAX_VALUE)
             .build()
+        player.audioSessionId = audioSessionId
+        AudioFx.init(context, audioSessionId)
         player.addListener(listener)
+        crossfader = Crossfader(
+            main = player,
+            scope = scope,
+            buildAux = {
+                // 副播放器只放上一首的结尾：不抢音频焦点（主播放器拿着），其余和主播放器一样
+                ExoPlayer.Builder(context, renderers())
+                    .setMediaSourceFactory(DefaultMediaSourceFactory(resolving))
+                    .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ false)
+                    .setWakeMode(C.WAKE_MODE_NETWORK)
+                    .build()
+                    .also { it.audioSessionId = audioSessionId }
+            },
+            onAutoAdvance = { crossfadeAdvance = true },
+        ).also { it.start() }
         PlaybackSnapshotStore.init(context)
         _playMode.value = PlaybackSnapshotStore.restorePlayMode()
         applyPlayMode()
@@ -244,6 +262,8 @@ object PlayerHub {
         runCatching(::persistPosition)
         lyricsJob?.cancel()
         lyricsJob = null
+        crossfader?.release()
+        crossfader = null
         scope.cancel()
         runCatching { player.removeListener(listener) }
         runCatching { player.release() }
@@ -547,6 +567,7 @@ object PlayerHub {
         cancelNetworkWait()
         _status.value = null
         val index = manualNextIndex()
+        if (index != C.INDEX_UNSET && crossfader?.manualAdvance(index) == true) return
         if (index != C.INDEX_UNSET) player.seekTo(index, 0) else if (_mode.value.endless) extendFm(true)
     }
 
@@ -555,6 +576,7 @@ object PlayerHub {
         cancelNetworkWait()
         _status.value = null
         val index = manualPreviousIndex()
+        if (index != C.INDEX_UNSET && crossfader?.manualAdvance(index) == true) return
         if (index != C.INDEX_UNSET) player.seekTo(index, 0) else player.seekTo(0)
     }
 
@@ -923,7 +945,10 @@ object PlayerHub {
             cancelNetworkWait()
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) _status.value = null
             resetPlaybackProgress()
-            onTrackChanged(finishedPrevious = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+            // 淡入淡出时是我们自己提前跳到下一首的，上一首照样算放完了
+            val faded = crossfadeAdvance
+            crossfadeAdvance = false
+            onTrackChanged(finishedPrevious = faded || reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
             updateNeighbors()
             publishPosition()
         }

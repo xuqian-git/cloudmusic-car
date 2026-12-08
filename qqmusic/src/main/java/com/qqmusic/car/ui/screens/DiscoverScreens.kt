@@ -275,7 +275,7 @@ fun ArtistScreen(nav: Nav, route: Route.ArtistPage) {
                 if (QQMusicApi.CAN_FOLLOW_ARTIST) followButton(Modifier.weight(1f))
             }
         }
-        OemTabs(listOf("热门歌曲", "全部专辑", "相似歌手"), tab, Modifier.fillMaxWidth(), gap = if (wide) 52.dp else 30.dp) { tab = it }
+        OemTabs(if (QQMusicApi.HAS_SIMILAR_ARTISTS) listOf("热门歌曲", "全部专辑", "相似歌手") else listOf("热门歌曲", "全部专辑"), tab, Modifier.fillMaxWidth(), gap = if (wide) 52.dp else 30.dp) { tab = it }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 0 -> LoadContent(detail, Modifier.fillMaxSize()) { d ->
@@ -364,7 +364,7 @@ fun AlbumScreen(nav: Nav, route: Route.AlbumPage) {
                 OemButton("播放全部", Modifier.fillMaxWidth(), icon = OemIcon.Play, primary = true, height = 80.dp) { play(false) }
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     OemButton("随机", Modifier.weight(1f), icon = OemIcon.Shuffle, horizontalPadding = 10.dp) { play(true) }
-                    OemButton(
+                    if (QQMusicApi.CAN_SUBSCRIBE_ALBUM) OemButton(
                         if (sub.on) "已收藏" else "收藏", Modifier.weight(1f), icon = if (sub.on) OemIcon.Check else OemIcon.Plus,
                         horizontalPadding = 10.dp, iconTint = if (sub.on) c.green else null, onClick = sub.flip,
                     )
@@ -396,7 +396,7 @@ fun AlbumScreen(nav: Nav, route: Route.AlbumPage) {
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             OemButton("播放全部", Modifier.weight(1.3f), icon = OemIcon.Play, primary = true, horizontalPadding = 10.dp) { play(false) }
                             OemButton("随机", Modifier.weight(1f), icon = OemIcon.Shuffle, horizontalPadding = 10.dp) { play(true) }
-                            OemButton(
+                            if (QQMusicApi.CAN_SUBSCRIBE_ALBUM) OemButton(
                                 if (sub.on) "已收藏" else "收藏", Modifier.weight(1f), icon = if (sub.on) OemIcon.Check else OemIcon.Plus,
                                 horizontalPadding = 10.dp, iconTint = if (sub.on) c.green else null, onClick = sub.flip,
                             )

@@ -101,6 +101,8 @@ fun Artwork(url: String?, size: Dp, modifier: Modifier = Modifier, corner: Dp = 
 
 @Composable
 fun LargeTitle(text: String, modifier: Modifier = Modifier) {
+    // 页面嵌在顶部标签页下面时，标签已经是标题
+    if (com.kugoumusic.car.ui.LocalInTabs.current) return
     Text(
         text,
         color = K.colors.label,
@@ -156,14 +158,14 @@ fun BigIcon(
 }
 
 @Composable
-fun PillButton(text: String, icon: ImageVector?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun PillButton(text: String, icon: ImageVector?, modifier: Modifier = Modifier, compact: Boolean = false, onClick: () -> Unit) {
     val c = K.colors
     Row(
         modifier
             .height(72.dp)
             .background(c.fill, RoundedCornerShape(18.dp))
             .pressable(onClick = onClick)
-            .padding(horizontal = 34.dp),
+            .padding(horizontal = if (compact) 12.dp else 34.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -171,7 +173,7 @@ fun PillButton(text: String, icon: ImageVector?, modifier: Modifier = Modifier, 
             Icon(icon, null, tint = c.accent, modifier = Modifier.size(32.dp))
             Spacer(Modifier.width(12.dp))
         }
-        Text(text, color = c.accent, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = c.accent, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -195,6 +197,7 @@ fun TrackRow(
                 .pressable(onClick = onClick),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            com.kugoumusic.car.ui.oem.OemMoreButton(track)
             if (index != null) {
                 Box(Modifier.width(56.dp), contentAlignment = Alignment.CenterStart) {
                     if (playing) {
@@ -229,7 +232,7 @@ fun TrackRow(
         Box(
             Modifier
                 .fillMaxWidth()
-                .padding(start = if (index != null) 158.dp else 102.dp)
+                .padding(start = if (index != null) 222.dp else 166.dp)
                 .height(1.dp)
                 .background(c.separator),
         )

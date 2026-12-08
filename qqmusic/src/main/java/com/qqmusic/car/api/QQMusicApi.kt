@@ -293,6 +293,8 @@ object QQMusicApi {
 
     /** QQ 音乐关注歌手的写接口没有可靠资料，界面上不放「关注」按钮；已关注的歌手在「我的」里能看。 */
     const val CAN_FOLLOW_ARTIST = false
+    const val CAN_SUBSCRIBE_ALBUM = true
+    const val HAS_SIMILAR_ARTISTS = true
 
     suspend fun followArtist(id: Long, on: Boolean) {
         error("QQ 音乐暂不支持在车机上关注歌手")
