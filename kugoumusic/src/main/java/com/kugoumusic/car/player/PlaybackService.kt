@@ -6,7 +6,12 @@ import android.os.Bundle
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import com.kugoumusic.car.MainActivity
+import com.kugoumusic.car.data.AccountStore
 import com.kugoumusic.car.api.LyricsParser
 import com.paopao.music.nowplaying.KrcSource
 import com.paopao.music.nowplaying.METADATA_KEY_KRC_LYRIC
@@ -40,7 +45,12 @@ class PlaybackService : MediaSessionService() {
         }
         session = MediaSession.Builder(this, sessionPlayer)
             .setSessionActivity(openApp)
+            .setCallback(likeCallback)
             .build()
+        // 桌面首页音乐卡的红心：把「正在放的这首 + 是否已喜欢」挂在会话附加信息上，三样里哪样变了都重算
+        scope.launch { PlayerHub.current.collectLatest { publishLike() } }
+        scope.launch { AccountStore.likedIds.collectLatest { publishLike() } }
+        scope.launch { AccountStore.loggedIn.collectLatest { publishLike() } }
         scope.launch {
             PlayerHub.lyrics.collectLatest { lines ->
                 val mediaSession = session ?: return@collectLatest
@@ -70,6 +80,48 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    /** 桌面点红心：以自定义指令 [TOGGLE_LIKE] 送过来，带上点的时候那首歌的编号。 */
+    private val likeCallback = object : MediaSession.Callback {
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            val base = super.onConnect(session, controller)
+            if (!base.isAccepted) return base
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(base.availableSessionCommands.buildUpon().add(SessionCommand(TOGGLE_LIKE, Bundle.EMPTY)).build())
+                .setAvailablePlayerCommands(base.availablePlayerCommands)
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction != TOGGLE_LIKE) return super.onCustomCommand(session, controller, customCommand, args)
+            val id = args.getLong("id")
+            // 只认仍在放的那首：点下去的瞬间切了歌就不动，免得喜欢错歌
+            if (AccountStore.loggedIn.value) {
+                PlayerHub.current.value?.takeIf { it.id == id }?.let { AccountStore.toggleLike(it, PlayerHub::toast) }
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+    }
+
+    private fun publishLike() {
+        val mediaSession = session ?: return
+        val track = PlayerHub.current.value?.takeIf { AccountStore.loggedIn.value }
+        val liked = track != null && track.id in AccountStore.likedIds.value
+        val extras = mediaSession.sessionExtras
+        val sameTrack = track != null && extras.containsKey(LIKE_TRACK) && extras.getLong(LIKE_TRACK) == track.id
+        if (track == null && !extras.containsKey(LIKE_TRACK)) return
+        if (sameTrack && extras.getBoolean(LIKED) == liked) return
+        val next = Bundle(extras)
+        next.remove(LIKE_TRACK)
+        next.remove(LIKED)
+        track?.let {
+            next.putLong(LIKE_TRACK, it.id)
+            next.putBoolean(LIKED, liked)
+        }
+        mediaSession.setSessionExtras(next)
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -89,5 +141,8 @@ class PlaybackService : MediaSessionService() {
         const val METADATA_KEY_LYRIC = "android.media.metadata.LYRIC"
         const val STATUS_TEXT = "com.paopao.music.STATUS_TEXT"
         const val STATUS_KIND = "com.paopao.music.STATUS_KIND"
+        const val LIKE_TRACK = "com.paopao.music.LIKE_TRACK"
+        const val LIKED = "com.paopao.music.LIKED"
+        const val TOGGLE_LIKE = "nowplaying.toggleLike"
     }
 }
