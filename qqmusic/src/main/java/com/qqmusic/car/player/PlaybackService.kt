@@ -10,6 +10,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import com.qqmusic.car.MainActivity
 import com.qqmusic.car.data.AccountStore
 import com.qqmusic.car.api.LyricsParser
@@ -80,7 +81,7 @@ class PlaybackService : MediaSessionService() {
             val base = super.onConnect(session, controller)
             if (!base.isAccepted) return base
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                .setAvailableSessionCommands(base.availableSessionCommands.buildUpon().add(SessionCommand(TOGGLE_LIKE, Bundle.EMPTY)).build())
+                .setAvailableSessionCommands(base.availableSessionCommands.buildUpon().add(SessionCommand(TOGGLE_LIKE, Bundle.EMPTY)).add(SessionCommand(VoicePlay.COMMAND, Bundle.EMPTY)).build())
                 .setAvailablePlayerCommands(base.availablePlayerCommands)
                 .build()
         }
@@ -88,6 +89,12 @@ class PlaybackService : MediaSessionService() {
         override fun onCustomCommand(
             session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle,
         ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction == VoicePlay.COMMAND) {
+                // 跑跑语音点歌：搜完、换好列表再回执（桌面靠回执播报「播放 某某 的 某某」或失败原因）
+                val result = SettableFuture.create<SessionResult>()
+                scope.launch { result.set(SessionResult(SessionResult.RESULT_SUCCESS, VoicePlay.run(args))) }
+                return result
+            }
             if (customCommand.customAction != TOGGLE_LIKE) return super.onCustomCommand(session, controller, customCommand, args)
             val id = args.getLong("id")
             // 只认仍在放的那首：点下去的瞬间切了歌就不动，免得喜欢错歌
