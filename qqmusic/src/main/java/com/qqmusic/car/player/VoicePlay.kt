@@ -34,19 +34,22 @@ internal object VoicePlay {
             "song" -> {
                 if (song.isEmpty()) return fail("没听清要放哪首歌")
                 val found = playable(QQMusicApi.searchSongs(listOf(song, artist).filter(String::isNotEmpty).joinToString(" "), 30))
-                if (found.isEmpty()) return fail("${APP}里没找到${if (artist.isEmpty()) "" else "${artist}的"}《$song》")
-                // 2026-12-12 用户定：歌名（带了歌手就连歌手）对不上就说没找到，不拿翻唱或别的歌凑数
+                // 2026-12-12 用户定：对不上也照样放一首最接近的，桌面播报「没搜到 X，为您播放 Y」。
+                // 最接近 = 歌名歌手都对 → 歌名对（别人唱的）→ 这个歌手的别的歌 → 搜索第一首
                 fun fits(t: Track) = artist.isEmpty() || byArtist(t, artist)
                 val pick = found.firstOrNull { sameExact(it.name, song) && fits(it) }
                     ?: found.firstOrNull { same(it.name, song) && fits(it) }
-                    ?: return fail("${APP}里没找到${if (artist.isEmpty()) "" else "${artist}的"}《$song》")
+                    ?: found.firstOrNull { same(it.name, song) }
+                    ?: found.firstOrNull { artist.isNotEmpty() && byArtist(it, artist) }
+                    ?: found.firstOrNull()
+                    ?: return fail("${APP}里没搜到${if (artist.isEmpty()) "" else "${artist}的"}《$song》")
                 start(found, pick, source = "搜索：$song")
             }
             "artist" -> {
                 if (artist.isEmpty()) return fail("没听清要放谁的歌")
                 val found = playable(QQMusicApi.searchSongs(artist, 50))
-                val list = found.filter { byArtist(it, artist) }
-                if (list.isEmpty()) return fail("${APP}里没找到${artist}的歌")
+                val list = found.filter { byArtist(it, artist) }.ifEmpty { found }
+                if (list.isEmpty()) return fail("${APP}里没搜到${artist}的歌")
                 start(list, list.first(), source = artist)
             }
             "liked" -> {
@@ -86,12 +89,9 @@ internal object VoicePlay {
     /** 歌名完全一致（去掉空格、标点、括号里的版本说明，大小写不敏感）。 */
     private fun sameExact(name: String, wanted: String) = norm(name) == norm(wanted)
 
-    /** 歌名包含要找的（「晴天 - 现场版」这类），排在完全一致后面。 */
-    private fun same(name: String, wanted: String): Boolean {
-        val a = norm(name)
-        val b = norm(wanted)
-        return a == b || (b.length >= 2 && a.contains(b))
-    }
+    /** 「晴天 - 现场版」这类：横杠前面的歌名一致也算，排在完全一致后面。不认包含（「十年」≠「时光倒流二十年」）。 */
+    private fun same(name: String, wanted: String) =
+        sameExact(name, wanted) || sameExact(name.split(Regex("\\s*[-–—]\\s*")).first(), wanted)
 
     /** 歌手要有一位完全同名：「周杰伦♚」这类翻唱号不算周杰伦。 */
     private fun byArtist(t: Track, artist: String): Boolean {
