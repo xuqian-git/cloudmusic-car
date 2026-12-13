@@ -1,6 +1,11 @@
 package com.qqmusic.car.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -48,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import com.qqmusic.car.api.ArtistInfo
 import com.qqmusic.car.api.QQMusicApi
 import com.qqmusic.car.data.AccountStore
+import com.qqmusic.car.data.SearchHistory
 import com.qqmusic.car.player.PlayerHub
 import com.qqmusic.car.ui.LocalBottomInset
 import com.qqmusic.car.ui.Nav
@@ -79,6 +86,7 @@ private object SearchMemory {
     var tab = 0
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(nav: Nav) {
     val c = K.colors
@@ -92,6 +100,10 @@ fun SearchScreen(nav: Nav) {
     val keyboard = LocalSoftwareKeyboardController.current
     val hostView = LocalView.current
     val focus = remember { FocusRequester() }
+    val context = LocalContext.current
+    remember { SearchHistory.ensureLoaded(context) }
+    val history by SearchHistory.items.collectAsState()
+    var confirmClear by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         QQMusicApi.searchDefaultKeyword()?.let { hint = it }
@@ -116,11 +128,13 @@ fun SearchScreen(nav: Nav) {
         submitted = q
         SearchMemory.input = q
         SearchMemory.submitted = q
+        SearchHistory.add(q)
         keyboard?.hide()
         // 桌面分屏里键盘由桌面代管，只认输入框失焦；FocusManager 不在桌面共享库清单里，走 View。
         hostView.clearFocus()
     }
 
+    Box(Modifier.fillMaxSize()) {
     Column(
         Modifier.fillMaxSize().padding(start = pad.start(), end = pad.end(), top = pad.calculateTopPadding()),
         verticalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 12.dp),
@@ -179,7 +193,31 @@ fun SearchScreen(nav: Nav) {
                 }
             }
         }
-        if (submitted.isEmpty()) {
+        if (input.isEmpty() && history.isNotEmpty()) {
+            // 输入框空着：给搜索记录，点一下直接搜
+            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("搜索记录", color = c.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Spacer(Modifier.weight(1f))
+                    Box(
+                        Modifier.height(60.dp).pressable { confirmClear = true }.padding(horizontal = 20.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("清空", color = c.sub, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                }
+                FlowRow(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = LocalBottomInset.current),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    history.forEach { s ->
+                        Box(
+                            Modifier.height(60.dp).background(c.button, CircleShape).pressable { submit(s) }.padding(horizontal = 24.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(s, color = c.text, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                    }
+                }
+            }
+        } else if (input.isEmpty() || submitted.isEmpty()) {
             EmptyBox("输入歌名、歌手或专辑，再点「搜索」", Modifier.weight(1f).fillMaxWidth())
         } else {
             OemTabs(listOf("歌曲", "歌手", "专辑", "歌单"), tab, Modifier.fillMaxWidth(), gap = if (wide) 52.dp else 30.dp) {
@@ -210,6 +248,8 @@ fun SearchScreen(nav: Nav) {
                 }
             }
         }
+    }
+    if (confirmClear) ClearHistoryConfirm(onConfirm = { SearchHistory.clear(); confirmClear = false }, onDismiss = { confirmClear = false })
     }
 }
 
@@ -265,5 +305,33 @@ private fun ArtistHit(artist: ArtistInfo, nav: Nav) {
         Spacer(Modifier.width(14.dp))
         Text("歌手", color = c.sub, fontSize = 21.sp, maxLines = 1)
         Text("进主页 ›", color = c.greenText, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+    }
+}
+
+/** 清空搜索记录的确认框。驾驶员在左：主操作「清空」放左边。 */
+@Composable
+private fun ClearHistoryConfirm(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val c = K.colors
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .padding(24.dp)
+                .background(c.panel, RoundedCornerShape(32.dp))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .padding(horizontal = 40.dp, vertical = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(30.dp),
+        ) {
+            Text("清空全部搜索记录？", color = c.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                OemButton("清空", primary = true, onClick = onConfirm)
+                OemButton("取消", onClick = onDismiss)
+            }
+        }
     }
 }

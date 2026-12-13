@@ -14,8 +14,8 @@ android {
         applicationId = "com.qqmusic.car"
         minSdk = 28
         targetSdk = 35
-        versionCode = 204
-        versionName = "2.0.4"
+        versionCode = 205
+        versionName = "2.0.5"
         // 只出车机用的两种架构：无损解码库只有这两种，别的架构留着反而会装上缺库的包
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
