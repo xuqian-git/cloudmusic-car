@@ -14,8 +14,8 @@ android {
         applicationId = "com.cloudmusic.car"
         minSdk = 28
         targetSdk = 35
-        versionCode = 207
-        versionName = "2.0.7"
+        versionCode = 208
+        versionName = "2.0.8"
         // 只出车机用的两种架构：无损解码库只有这两种，别的架构留着反而会装上缺库的包
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

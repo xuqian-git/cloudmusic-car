@@ -47,13 +47,14 @@ import java.util.Calendar
 @Composable
 fun HomeRoot(nav: Nav) {
     val wide = LocalLandscape.current
-    TabbedRoot(listOf("为你推荐", "歌单广场", if (wide) "新碟上架" else "新碟", "排行榜", "歌手榜"), nav.homeTab, { nav.homeTab = it }) { tab ->
+    TabbedRoot(listOf("为你推荐", "歌单广场", if (wide) "新碟上架" else "新碟", "排行榜", "歌手榜", "播客"), nav.homeTab, { nav.homeTab = it }) { tab ->
         when (tab) {
             0 -> ForYou(nav)
             1 -> PlazaScreen(nav)
             2 -> NewAlbumsScreen(nav)
             3 -> ToplistsScreen(nav)
-            else -> TopArtistsScreen(nav)
+            4 -> TopArtistsScreen(nav)
+            else -> PodcastsScreen(nav)
         }
     }
 }

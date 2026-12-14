@@ -65,6 +65,8 @@ import com.cloudmusic.car.ui.oem.OemTabs
 import com.cloudmusic.car.ui.screens.CloudScreen
 import com.cloudmusic.car.ui.screens.DailyScreen
 import com.cloudmusic.car.ui.screens.AlbumScreen
+import com.cloudmusic.car.ui.screens.MyPodcastsScreen
+import com.cloudmusic.car.ui.screens.PodcastScreen
 import com.cloudmusic.car.ui.screens.ArtistScreen
 import com.cloudmusic.car.ui.screens.EffectsRoot
 import com.cloudmusic.car.ui.screens.HomeRoot
@@ -235,6 +237,7 @@ private fun Content(nav: Nav) {
             is Route.PlaylistPage -> PlaylistScreen(nav, route)
             is Route.ArtistPage -> ArtistScreen(nav, route)
             is Route.AlbumPage -> AlbumScreen(nav, route)
+            is Route.PodcastPage -> PodcastScreen(nav, route)
         }
     }
 }
@@ -261,7 +264,7 @@ private fun PaddingValues.calculateEndPadding() = calculateRightPadding(androidx
 
 @Composable
 private fun MineRoot(nav: Nav) {
-    TabbedRoot(listOf("歌单", "喜欢", "最近播放", "听歌排行", "收藏专辑", "关注歌手", "云盘"), nav.mineTab, { nav.mineTab = it }) { tab ->
+    TabbedRoot(listOf("歌单", "喜欢", "最近播放", "听歌排行", "收藏专辑", "关注歌手", "播客", "云盘"), nav.mineTab, { nav.mineTab = it }) { tab ->
         when (tab) {
             0 -> MyPlaylistsScreen(nav)
             1 -> LikedScreen(nav)
@@ -269,6 +272,7 @@ private fun MineRoot(nav: Nav) {
             3 -> PlayRankingScreen(nav)
             4 -> SubscribedAlbumsScreen(nav)
             5 -> SubscribedArtistsScreen(nav)
+            6 -> MyPodcastsScreen(nav)
             else -> CloudScreen(nav)
         }
     }
@@ -346,10 +350,13 @@ private fun PlayerBar(nav: Nav) {
         OemIconButton(OemIcon.Previous, "上一首") { PlayerHub.previous() }
         OemPlayButton(playing, 76.dp) { PlayerHub.togglePlay() }
         OemIconButton(OemIcon.Next, "下一首") { PlayerHub.next() }
-        OemIconButton(OemIcon.Heart, if (isLiked) "取消喜欢" else "喜欢", tint = if (isLiked) c.green else c.text, filled = isLiked) {
-            AccountStore.toggleLike(t, PlayerHub::toast)
+        // 播客节目不能红心、不能加歌单
+        if (!t.isPodcast) {
+            OemIconButton(OemIcon.Heart, if (isLiked) "取消喜欢" else "喜欢", tint = if (isLiked) c.green else c.text, filled = isLiked) {
+                AccountStore.toggleLike(t, PlayerHub::toast)
+            }
+            OemIconButton(OemIcon.More, "更多", tint = c.sub) { nav.sheetTrack = t }
         }
-        OemIconButton(OemIcon.More, "更多", tint = c.sub) { nav.sheetTrack = t }
         Column(Modifier.weight(1f).pressable(onClick = open).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 val clock by remember { derivedStateOf { formatDuration(position.longValue) + " / " + formatDuration(duration.longValue) } }

@@ -220,7 +220,7 @@ fun SearchScreen(nav: Nav) {
         } else if (input.isEmpty() || submitted.isEmpty()) {
             EmptyBox("输入歌名、歌手或专辑，再点「搜索」", Modifier.weight(1f).fillMaxWidth())
         } else {
-            OemTabs(listOf("歌曲", "歌手", "专辑", "歌单"), tab, Modifier.fillMaxWidth(), gap = if (wide) 52.dp else 30.dp) {
+            OemTabs(listOf("歌曲", "歌手", "专辑", "歌单", "播客"), tab, Modifier.fillMaxWidth(), gap = if (wide) 52.dp else 30.dp) {
                 tab = it
                 SearchMemory.tab = it
             }
@@ -237,6 +237,12 @@ fun SearchScreen(nav: Nav) {
                         val loader = rememberLoad("search.albums.$submitted") { NeteaseApi.searchAlbums(submitted) }
                         LoadContent(loader, Modifier.fillMaxSize()) { list ->
                             if (list.isEmpty()) EmptyBox("没有找到相关专辑", Modifier.fillMaxSize()) else CoverGrid(list, { it.id }, top = 4.dp) { a, w -> AlbumCell(nav, a, w, a.artistName) }
+                        }
+                    }
+                    4 -> {
+                        val loader = rememberLoad("search.radios.$submitted") { NeteaseApi.searchRadios(submitted) }
+                        LoadContent(loader, Modifier.fillMaxSize()) { list ->
+                            if (list.isEmpty()) EmptyBox("没有找到相关播客", Modifier.fillMaxSize()) else CoverGrid(list, { it.id }, top = 4.dp) { r, w -> PodcastCell(nav, r, w) }
                         }
                     }
                     else -> {

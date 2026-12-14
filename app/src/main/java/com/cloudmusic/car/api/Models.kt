@@ -20,11 +20,16 @@ data class Track(
     val fee: Int,
     val noCopyright: Boolean,
     val privilege: Privilege?,
+    /** 播客节目才有：节目本身的信息（音频就是这首「歌」）。 */
+    val program: ProgramInfo? = null,
 ) {
+    val isPodcast: Boolean get() = program != null
+
     val artistNames: String get() = artists.joinToString(" / ") { it.name }
 
     /** 与 Kumone 的 playability 判断一致（参考 YesPlayMusic）。返回 null 表示可播放，否则为原因。 */
     fun unplayableReason(isLoggedIn: Boolean, vipType: Int): String? {
+        program?.let { return if (it.paid) "付费节目" else null }
         val p = privilege
         if ((p?.pl ?: 0) > 0) return null
         if (isLoggedIn && p?.cs == true) return null
@@ -101,6 +106,77 @@ data class Playlist(
             )
         }
     }
+}
+
+/** 播客节目里歌曲之外的那部分信息。 */
+data class ProgramInfo(
+    val programId: Long,
+    val radioId: Long,
+    val radioName: String,
+    val description: String?,
+    val createTime: Long,
+    val serialNum: Int,
+    /** 付费节目且没买过：拿不到音频。 */
+    val paid: Boolean,
+)
+
+/** 一档播客（网易云叫「电台」）。 */
+data class PodcastRadio(
+    val id: Long,
+    val name: String,
+    val picUrl: String?,
+    val djName: String,
+    val category: String,
+    val programCount: Int,
+    val subCount: Long,
+    val desc: String?,
+    val subscribed: Boolean,
+    val paid: Boolean,
+) {
+    companion object {
+        fun parse(o: JSONObject) = PodcastRadio(
+            id = o.optLong("id"),
+            name = o.optString("name"),
+            picUrl = o.optStringOrNull("picUrl") ?: o.optStringOrNull("intervenePicUrl"),
+            djName = o.optJSONObject("dj")?.optStringOrNull("nickname") ?: o.optStringOrNull("rcmdtext").orEmpty(),
+            category = o.optString("category"),
+            programCount = o.optInt("programCount"),
+            subCount = o.optLong("subCount"),
+            desc = o.optStringOrNull("desc") ?: o.optStringOrNull("rcmdText") ?: o.optStringOrNull("rcmdtext"),
+            subscribed = o.optBoolean("subed"),
+            paid = o.optInt("radioFeeType") != 0 && !o.optBoolean("buyed"),
+        )
+    }
+}
+
+/** 节目 → 可以直接交给播放器的 [Track]（id 用节目音频那首歌的 id）。没有音频的返回 null。 */
+fun parseProgram(o: JSONObject, radio: PodcastRadio? = null): Track? {
+    val song = o.optJSONObject("mainSong") ?: return null
+    val songId = song.optLong("id").takeIf { it > 0 } ?: o.optLong("mainTrackId").takeIf { it > 0 } ?: return null
+    val r = o.optJSONObject("radio")
+    val radioId = r?.optLong("id")?.takeIf { it > 0 } ?: radio?.id ?: 0
+    val radioName = r?.optStringOrNull("name") ?: radio?.name.orEmpty()
+    val dj = o.optJSONObject("dj")?.optStringOrNull("nickname") ?: radio?.djName.orEmpty()
+    val paid = (o.optInt("programFeeType") != 0 || (r?.optInt("radioFeeType") ?: 0) != 0) && !o.optBoolean("buyed")
+    return Track(
+        id = songId,
+        name = o.optString("name"),
+        artists = listOf(Artist(0, dj)),
+        album = Album(radioId, radioName, o.optStringOrNull("coverUrl") ?: r?.optStringOrNull("picUrl") ?: radio?.picUrl),
+        durationMs = o.optLong("duration").takeIf { it > 0 } ?: song.optLong("duration"),
+        fee = 0,
+        noCopyright = false,
+        privilege = null,
+        program = ProgramInfo(
+            programId = o.optLong("id"),
+            radioId = radioId,
+            radioName = radioName,
+            description = o.optStringOrNull("description")?.trim(),
+            createTime = o.optLong("createTime"),
+            serialNum = o.optInt("serialNum"),
+            paid = paid,
+        ),
+    )
 }
 
 /** 歌手卡片 / 歌手主页头部。 */

@@ -24,6 +24,7 @@ sealed interface Route {
     data class PlaylistPage(val id: Long, val name: String, val cover: String?) : Route
     data class ArtistPage(val id: Long, val name: String) : Route
     data class AlbumPage(val id: Long, val name: String, val cover: String?) : Route
+    data class PodcastPage(val id: Long, val name: String, val cover: String?) : Route
 }
 
 /** 极简导航：一个一级页面（带它自己的顶部标签页）+ 二级页面栈。 */

@@ -19,6 +19,9 @@ data class NowPlayingTrack(
     val album: String,
     val coverUrl: String?,
     val durationMs: Long,
+    /** 播客节目：没有歌词，歌词位置改放 [description]；不显示喜欢 / 加歌单 / 歌手 / 专辑。 */
+    val podcast: Boolean = false,
+    val description: String? = null,
 )
 
 /** 一个逐字片段，时间为歌曲内的绝对毫秒。 */
@@ -55,6 +58,8 @@ class NowPlayingActions(
     val addToPlaylist: (Long) -> Unit,
     val openArtist: (Long) -> Unit,
     val openAlbum: (Long) -> Unit,
+    /** 播客节目封面下只放一个「播客主页」；不传就什么都不放。 */
+    val openPodcast: ((Long) -> Unit)? = null,
 )
 
 interface NowPlayingSource {

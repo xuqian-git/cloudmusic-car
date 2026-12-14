@@ -3,6 +3,7 @@ package com.cloudmusic.car.player
 import android.content.Context
 import com.cloudmusic.car.api.Album
 import com.cloudmusic.car.api.Artist
+import com.cloudmusic.car.api.ProgramInfo
 import com.cloudmusic.car.api.Track
 import com.paopao.music.nowplaying.PlayModes
 import org.json.JSONArray
@@ -106,6 +107,17 @@ internal object PlaybackSnapshotStore {
         put("durationMs", durationMs)
         put("fee", fee)
         put("noCopyright", noCopyright)
+        program?.let { p ->
+            put("program", JSONObject().apply {
+                put("programId", p.programId)
+                put("radioId", p.radioId)
+                put("radioName", p.radioName)
+                put("description", p.description ?: JSONObject.NULL)
+                put("createTime", p.createTime)
+                put("serialNum", p.serialNum)
+                put("paid", p.paid)
+            })
+        }
     }
 
     private fun JSONObject.toTrack(): Track {
@@ -127,6 +139,17 @@ internal object PlaybackSnapshotStore {
             fee = optInt("fee"),
             noCopyright = optBoolean("noCopyright"),
             privilege = null,
+            program = optJSONObject("program")?.let { p ->
+                ProgramInfo(
+                    programId = p.optLong("programId"),
+                    radioId = p.optLong("radioId"),
+                    radioName = p.optString("radioName"),
+                    description = p.optString("description").takeIf { !p.isNull("description") && it.isNotEmpty() },
+                    createTime = p.optLong("createTime"),
+                    serialNum = p.optInt("serialNum"),
+                    paid = p.optBoolean("paid"),
+                )
+            },
         )
     }
 }

@@ -85,6 +85,11 @@ internal class Crossfader(
         if (duration == C.TIME_UNSET || duration < fade * 3 || main.repeatMode == Player.REPEAT_MODE_ONE) return POLL_MS
         val next = main.nextMediaItemIndex
         if (next == C.INDEX_UNSET || next == main.currentMediaItemIndex) return POLL_MS
+        // 播客不叠：结尾和开头往往是说话
+        if (PlayerHub.isPodcast(item.mediaId) || PlayerHub.isPodcast(main.getMediaItemAt(next).mediaId)) {
+            disarm()
+            return POLL_MS
+        }
         val handoffAt = duration - fade - END_GUARD_MS
         val remain = handoffAt - main.currentPosition
         // 已经拖进结尾那几秒了：这首不叠
@@ -127,6 +132,7 @@ internal class Crossfader(
      */
     fun manualAdvance(targetIndex: Int): Boolean {
         if (!Settings.crossfade.value || !Settings.crossfadeManual.value) return false
+        if (PlayerHub.isPodcast(main.currentMediaItem?.mediaId) || PlayerHub.isPodcast(main.getMediaItemAt(targetIndex).mediaId)) return false
         // 正在叠或正等着叠时又按了一次：别再叠，立刻切
         if (fading || manualJob?.isActive == true) {
             manualJob?.cancel()

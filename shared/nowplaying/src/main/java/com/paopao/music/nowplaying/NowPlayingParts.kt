@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,6 +46,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
@@ -382,6 +385,7 @@ internal fun secondaryButtons(
     val fm by source.isFm.collectAsState()
     val playMode by source.playMode.collectAsState()
     val isLiked = track?.id?.let { it in liked } == true
+    val podcast = track?.podcast == true
     val size = 3f
     val touch = 7f
     val heart: @Composable () -> Unit = {
@@ -392,7 +396,7 @@ internal fun secondaryButtons(
     val queue: @Composable () -> Unit = {
         IconButton(Icons.AutoMirrored.Rounded.QueueMusic, g, size, touch, Dim, contentDescription = "播放队列", onClick = onQueue)
     }
-    val add: (@Composable () -> Unit)? = onAdd?.let { action ->
+    val add: (@Composable () -> Unit)? = onAdd?.takeIf { !podcast }?.let { action ->
         { IconButton(Icons.AutoMirrored.Rounded.PlaylistAdd, g, size * 1.08f, touch, Dim, contentDescription = "加到歌单") { track?.let { action(it.id) } } }
     }
     val mode: @Composable () -> Unit = if (fm) {
@@ -409,7 +413,7 @@ internal fun secondaryButtons(
             ) { source.cyclePlayMode() }
         }
     }
-    return listOfNotNull(heart.takeIf { like }, add, mode, queue)
+    return listOfNotNull(heart.takeIf { like && !podcast }, add, mode, queue)
 }
 
 /**
@@ -422,6 +426,13 @@ internal fun TrackActionRow(source: NowPlayingSource, actions: NowPlayingActions
     val liked by source.likedIds.collectAsState()
     val isLiked = track?.id?.let { it in liked } == true
     val id = { block: (Long) -> Unit -> track?.let { block(it.id) }; Unit }
+    if (track?.podcast == true) {
+        val open = actions.openPodcast ?: return
+        Row(modifier) {
+            ActionPill(Icons.Rounded.Podcasts, "播客主页", g, Color.White, Modifier.weight(1f)) { id(open) }
+        }
+        return
+    }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(g(1.2f))) {
         ActionPill(if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (isLiked) "已喜欢" else "喜欢", g, if (isLiked) accent else Color.White, Modifier.weight(1f)) { id(source::toggleLike) }
         ActionPill(Icons.AutoMirrored.Rounded.PlaylistAdd, "加歌单", g, Color.White, Modifier.weight(1f)) { id(actions.addToPlaylist) }
@@ -486,6 +497,7 @@ internal fun LyricsList(
     visible: Boolean = true,
 ) {
     val lines by source.lyrics.collectAsState()
+    val current by source.current.collectAsState()
     val active by remember(lines) { derivedStateOf { lines.activeIndex(clock.position.longValue + LyricLeadMs) } }
     val state = rememberLazyListState()
     var manualAt by remember { mutableLongStateOf(0L) }
@@ -529,6 +541,24 @@ internal fun LyricsList(
     }
 
     BoxWithConstraints(modifier) {
+        val about = current?.takeIf { it.podcast }?.description
+        if (current?.podcast == true) {
+            // 播客：歌词位置放节目简介，可以上下滑
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = maxHeight * 0.12f, bottom = maxHeight * 0.2f),
+                horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+                verticalArrangement = Arrangement.spacedBy(g(1.6f)),
+            ) {
+                Text("节目简介", color = Faint, fontSize = g.sp(textSize * 0.5f), fontWeight = FontWeight.Bold)
+                Text(
+                    about ?: "这期节目没有简介",
+                    color = Color.White.copy(alpha = if (about == null) 0.45f else 0.82f),
+                    fontSize = g.sp(textSize * 0.52f), lineHeight = g.sp(textSize * 0.82f),
+                    textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+                )
+            }
+            return@BoxWithConstraints
+        }
         if (lines.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart) {
                 Text("暂无歌词", color = Faint, fontSize = g.sp(textSize), fontWeight = FontWeight.Bold)

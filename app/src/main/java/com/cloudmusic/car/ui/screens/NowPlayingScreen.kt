@@ -100,4 +100,6 @@ private fun Track.toNowPlaying() = NowPlayingTrack(
     album = album.name,
     coverUrl = album.picUrl,
     durationMs = durationMs,
+    podcast = isPodcast,
+    description = program?.description,
 )

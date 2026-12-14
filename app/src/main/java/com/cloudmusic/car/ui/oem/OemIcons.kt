@@ -85,6 +85,10 @@ enum class OemIcon(internal val solid: Boolean = false, internal val draw: Path.
     Disc(draw = { addCircle(12f, 12f, 9f, Path.Direction.CW); addCircle(12f, 12f, 2.5f, Path.Direction.CW) }),
     Loop(draw = { loopArrows() }),
     LoopOne(draw = { loopArrows(); moveTo(11f, 10.6f); lineTo(12.3f, 9.6f); lineTo(12.3f, 14.6f) }),
+    Sort(draw = {
+        moveTo(8f, 19f); lineTo(8f, 5f); moveTo(4f, 9f); lineTo(8f, 5f); lineTo(12f, 9f)
+        moveTo(16f, 5f); lineTo(16f, 19f); moveTo(12f, 15f); lineTo(16f, 19f); lineTo(20f, 15f)
+    }),
     Shuffle(draw = {
         moveTo(3f, 7f); lineTo(6f, 7f); lineTo(16f, 17f); lineTo(20f, 17f)
         moveTo(3f, 17f); lineTo(6f, 17f); lineTo(9f, 14f)

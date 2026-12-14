@@ -202,6 +202,7 @@ object PlayerHub {
             },
             onAutoAdvance = { crossfadeAdvance = true },
         ).also { it.start() }
+        PodcastProgress.init(context)
         PlaybackSnapshotStore.init(context)
         _playMode.value = PlaybackSnapshotStore.restorePlayMode()
         applyPlayMode()
@@ -211,6 +212,7 @@ object PlayerHub {
                 delay(5_000)
                 updatePlaybackProgress()
                 persistPosition()
+                recordPodcastProgress()
                 updatePrefetch()
             }
         }
@@ -568,6 +570,16 @@ object PlayerHub {
         persistPosition()
     }
 
+    /** 这条媒体是不是播客节目（淡入淡出要跳过它）。 */
+    fun isPodcast(mediaId: String?): Boolean = mediaId?.toLongOrNull()?.let { tracks[it] }?.isPodcast == true
+
+    /** 正在放的如果是播客，记下听到哪。 */
+    private fun recordPodcastProgress() {
+        val track = _current.value?.takeIf { it.isPodcast } ?: return
+        if (player.currentMediaItem?.mediaId != track.id.toString()) return
+        PodcastProgress.record(track.id, player.currentPosition, durationMs())
+    }
+
     private fun persistPosition() {
         PlaybackSnapshotStore.savePosition(player.currentMediaItem?.mediaId, player.currentPosition)
     }
@@ -615,7 +627,8 @@ object PlayerHub {
         val id = player.currentMediaItem?.mediaId?.toLongOrNull()
         val track = id?.let { tracks[it] }
         val prev = lastTrack
-        if (finishedPrevious && prev != null) {
+        if (finishedPrevious && prev?.isPodcast == true) PodcastProgress.markDone(prev.id)
+        if (finishedPrevious && prev != null && !prev.isPodcast) {
             val secs = (prev.durationMs / 1000).coerceAtLeast(1)
             scope.launch { NeteaseApi.scrobble("play", prev.id, sourceId, secs) }
         }
@@ -625,7 +638,14 @@ object PlayerHub {
         lyricsJob?.cancel()
         _lyrics.value = emptyList()
         updateSessionLyrics(id, emptyList())
-        if (track != null) {
+        if (track != null && track.isPodcast) {
+            // 播客没有歌词；上次听到一半的从那里接着放
+            val resume = PodcastProgress.resumeAt(track.id)
+            if (resume > 0 && player.currentPosition < 5_000) {
+                player.seekTo(resume)
+                toast("从 ${com.cloudmusic.car.api.formatDuration(resume)} 接着放")
+            }
+        } else if (track != null) {
             scope.launch { NeteaseApi.scrobble("startplay", track.id, sourceId) }
             lyricsJob = scope.launch {
                 val cached = withContext(Dispatchers.IO) { MusicCache.readLyrics(track.id) }
@@ -751,6 +771,7 @@ object PlayerHub {
             resetPlaybackProgress()
             _isPlaying.value = isPlaying
             persistPosition()
+            recordPodcastProgress()
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {

@@ -254,6 +254,12 @@ fun playerActions(nav: Nav) = com.paopao.music.nowplaying.NowPlayingActions(
             }
         }
     },
+    openPodcast = { id ->
+        playerTrack(id)?.program?.takeIf { it.radioId > 0 }?.let { p ->
+            nav.nowPlayingOpen = false
+            nav.open(Route.PodcastPage(p.radioId, p.radioName, null))
+        }
+    },
 )
 
 private fun playerTrack(id: Long): Track? = PlayerHub.current.value?.takeIf { it.id == id }

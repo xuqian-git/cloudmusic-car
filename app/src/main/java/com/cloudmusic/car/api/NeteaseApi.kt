@@ -368,4 +368,45 @@ object NeteaseApi {
     suspend fun searchDefaultKeyword(): String? =
         runCatching { client.eapi("/search/defaultkeyword/get").optJSONObject("data")?.optStringOrNull("showKeyword") }
             .getOrNull()
+
+    // ---------- 播客 ----------
+
+    class Page<T>(val items: List<T>, val hasMore: Boolean, val total: Int? = null)
+
+    /** 精选播客（登没登录都给）。 */
+    suspend fun recommendedRadios(): List<PodcastRadio> =
+        client.eapi("/djradio/recommend/v1", json()).checked().optJSONArray("djRadios").objects().map(PodcastRadio::parse)
+
+    /** 热门播客，分页。 */
+    suspend fun hotRadios(limit: Int = 30, offset: Int = 0): Page<PodcastRadio> {
+        val r = client.eapi("/djradio/hot/v1", json("limit" to limit, "offset" to offset)).checked()
+        return Page(r.optJSONArray("djRadios").objects().map(PodcastRadio::parse), r.optBoolean("hasMore"), r.optIntOrNull("count"))
+    }
+
+    /** 我订阅的播客（要登录）。 */
+    suspend fun subscribedRadios(limit: Int = 300, offset: Int = 0): List<PodcastRadio> =
+        client.eapi("/djradio/get/subed", json("limit" to limit, "offset" to offset, "total" to true))
+            .checked().optJSONArray("djRadios").objects().map { PodcastRadio.parse(it).copy(subscribed = true) }
+
+    suspend fun radioDetail(id: Long): PodcastRadio =
+        PodcastRadio.parse(client.eapi("/djradio/v2/get", json("id" to id)).checked().getJSONObject("data"))
+
+    /** 一档播客的节目，默认新的在前。 */
+    suspend fun radioPrograms(radio: PodcastRadio?, radioId: Long, ascending: Boolean, limit: Int = 50, offset: Int = 0): Page<Track> {
+        val r = client.eapi(
+            "/dj/program/byradio",
+            json("radioId" to radioId, "limit" to limit, "offset" to offset, "asc" to ascending),
+        ).checked()
+        return Page(r.optJSONArray("programs").objects().mapNotNull { parseProgram(it, radio) }, r.optBoolean("more"), r.optIntOrNull("count"))
+    }
+
+    suspend fun subscribeRadio(id: Long, on: Boolean) {
+        client.eapi(if (on) "/djradio/sub" else "/djradio/unsub", json("id" to id)).checked()
+    }
+
+    suspend fun searchRadios(keywords: String, limit: Int = 30): List<PodcastRadio> =
+        client.eapi(
+            "/cloudsearch/pc",
+            json("s" to keywords, "type" to 1009, "limit" to limit, "offset" to 0, "total" to true),
+        ).checked().optJSONObject("result")?.optJSONArray("djRadios").objects().map(PodcastRadio::parse)
 }
