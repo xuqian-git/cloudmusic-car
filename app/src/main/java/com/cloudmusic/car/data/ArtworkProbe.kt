@@ -23,7 +23,7 @@ import java.net.Inet6Address
 import java.net.InetAddress
 
 /**
- * 切歌时在界面进程（真正加载封面的进程）主动请求一次当前封面，把结果写进 CloudArtwork 日志。
+ * 切歌时主动请求一次当前封面，把结果写进 CloudArtwork 日志。
  * Coil 失败不打日志，而它的 EventListener、OkHttp 的 Interceptor 桌面共享库都没保留，只能用已保留的
  * Call / Request / Response 自己探（日志 1139/1144）。只读响应头，不下载整张图。
  * 下载通了还不显示时（日志 1145），再用封面加载器真加载一次，记下结果、位图尺寸和格式；

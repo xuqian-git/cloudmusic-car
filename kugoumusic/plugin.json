@@ -1,9 +1,0 @@
-{
-  "id": "kugoumusic",
-  "name": "酷狗音乐",
-  "versionCode": 21,
-  "versionName": "1.0.20",
-  "entryClass": "com.kugoumusic.car.plugin.KuGouMusicPlugin",
-  "engineClass": "com.kugoumusic.car.plugin.KuGouMusicEngine",
-  "minHostApi": 4
-}

@@ -56,10 +56,9 @@ android {
     buildFeatures {
         compose = true
     }
-    // 三个功能包共用的播放页源码，编进各自的 DEX（打包脚本只收本模块的类）
+    // 三个 App 共用的播放页源码
     sourceSets {
         getByName("main").java.srcDir("../shared/nowplaying/src/main/java")
-        getByName("main").java.srcDir("../shared/enginelink/src/main/java")
         // 无损软件解码器（media3 decoder-flac 源码 + libflacJNI）：车机自带的高通 FLAC 解码器解不出高码率文件
         getByName("main").java.srcDir("../shared/flac/src/main/java")
         getByName("main").jniLibs.srcDir("../shared/flac/jniLibs")
@@ -68,7 +67,6 @@ android {
 }
 
 dependencies {
-    // Must stay ABI-aligned with the Compose runtime supplied by Paopao Desktop.
     val composeBom = platform("androidx.compose:compose-bom:2024.09.03")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")

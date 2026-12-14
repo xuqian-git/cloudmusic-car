@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 /**
- * 三个音乐功能包共用的播放页。源码目录被云音乐 / QQ 音乐 / 酷狗三个模块分别编进各自的 DEX，
+ * 三个音乐 App 共用的播放页。源码目录被网易云 / QQ 音乐 / 酷狗三个模块分别编进各自的 APK，
  * 各模块只需实现 [NowPlayingSource]，把自己的播放器、歌词与红心状态接进来。
  */
 data class NowPlayingTrack(
@@ -48,7 +48,7 @@ object PlayModes {
 }
 
 /**
- * 播放页封面下面那排歌曲操作（加歌单 / 歌手 / 专辑）交给宿主做：选歌单、跳页面都是宿主的界面。
+ * 播放页封面下面那排歌曲操作（加歌单 / 歌手 / 专辑）交给各模块做：选歌单、跳页面都是模块自己的界面。
  * 参数是歌曲 id。不传这个对象时播放页不显示这排按钮。
  */
 class NowPlayingActions(

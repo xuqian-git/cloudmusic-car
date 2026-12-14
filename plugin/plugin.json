@@ -1,9 +1,0 @@
-{
-  "id": "netease",
-  "name": "云音乐",
-  "versionCode": 26,
-  "versionName": "1.0.25",
-  "entryClass": "com.cloudmusic.car.plugin.CloudMusicPlugin",
-  "engineClass": "com.cloudmusic.car.plugin.CloudMusicEngine",
-  "minHostApi": 4
-}

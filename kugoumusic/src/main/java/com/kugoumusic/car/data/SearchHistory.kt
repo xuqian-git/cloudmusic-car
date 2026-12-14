@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 
 /**
- * 手动搜索的记录（语音点歌不记）。只在界面进程用，单独一个文件，免得和引擎进程写的 settings 互相覆盖。
+ * 手动搜索的记录（语音点歌不记），单独存一个文件。
  * 不分账号；重复的挪到最前；最多 [MAX] 条。
  */
 object SearchHistory {

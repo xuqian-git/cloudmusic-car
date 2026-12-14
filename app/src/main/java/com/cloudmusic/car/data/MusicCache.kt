@@ -20,8 +20,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import com.cloudmusic.car.link.Codecs
-import com.paopao.music.link.EngineLink
 
 data class MusicCacheStats(
     val audioBytes: Long = 0,
@@ -49,7 +47,7 @@ object MusicCache {
         if (gb !in audioLimitChoices) return@withContext
         _audioLimitGb.value = gb
         limitPrefs?.edit()?.putInt("cache_max_gb", gb)?.apply()
-        if (ownsAudio) runCatching { evictor.setMaxBytes(audio, gb * GB) }
+        runCatching { evictor.setMaxBytes(audio, gb * GB) }
         refreshStats()
     }
     private const val IMAGE_MAX_BYTES = 256L * 1024 * 1024
@@ -60,9 +58,6 @@ object MusicCache {
     private lateinit var lyricDir: File
     private lateinit var artworkLoader: ImageLoader
     private var initialized = false
-    /** 拆进程后：音频缓存、歌词只在引擎（:music）里开，图片缓存只在界面里开，各管各的目录。 */
-    private val ownsAudio: Boolean get() = !EngineLink.isUi
-    private val ownsImages: Boolean get() = !EngineLink.isEngine
 
     lateinit var audio: SimpleCache
         private set
@@ -79,14 +74,12 @@ object MusicCache {
         limitPrefs = appContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
         _audioLimitGb.value = limitPrefs!!.getInt("cache_max_gb", AUDIO_DEFAULT_GB).takeIf { it in audioLimitChoices } ?: AUDIO_DEFAULT_GB
         evictor.maxBytes = _audioLimitGb.value * GB
-        if (ownsAudio) {
-            audio = SimpleCache(
-                File(root, "audio").apply { mkdirs() },
-                evictor,
-                StandaloneDatabaseProvider(appContext),
-            )
-        }
-        if (ownsImages) artworkLoader = ImageLoader.Builder(appContext)
+        audio = SimpleCache(
+            File(root, "audio").apply { mkdirs() },
+            evictor,
+            StandaloneDatabaseProvider(appContext),
+        )
+        artworkLoader = ImageLoader.Builder(appContext)
             .okHttpClient(com.cloudmusic.car.api.NeteaseClient.http)
             .diskCache {
                 DiskCache.Builder()
@@ -98,9 +91,9 @@ object MusicCache {
             // 部分车机（日志 1145：高通 msmnile / A12）封面下载 200 却画不出来，硬件位图最可疑，统一用软件位图
             .allowHardware(false)
             .build()
-        if (ownsImages) ArtworkProbe.start(appContext)
+        ArtworkProbe.start(appContext)
         initialized = true
-        if (ownsAudio) _stats.value = snapshot()
+        _stats.value = snapshot()
     }
 
     /**
@@ -109,7 +102,7 @@ object MusicCache {
      */
     @Synchronized
     fun ensureDiskRoom(keepKey: String?) {
-        if (!initialized || !ownsAudio) return
+        if (!initialized) return
         val dir = File(root, "audio")
         if (dir.usableSpace >= LOW_SPACE_BYTES) return
         val oldestFirst = runCatching {
@@ -122,18 +115,6 @@ object MusicCache {
             if (key != keepKey) runCatching { audio.removeResource(key) }
         }
         _stats.value = snapshot()
-    }
-
-    /**
-     * 功能包卸载/升级时由运行时调用。SimpleCache 的目录锁记在桌面进程共享的类上，
-     * 不释放的话同一进程里新装的包再开这个目录会直接失败。
-     */
-    @Synchronized
-    fun close() {
-        if (!initialized) return
-        if (ownsAudio) runCatching { audio.release() }
-        ArtworkProbe.stop()
-        initialized = false
     }
 
     fun imageLoader(context: Context): ImageLoader {
@@ -180,42 +161,17 @@ object MusicCache {
     }
 
     suspend fun refreshStats() = withContext(Dispatchers.IO) {
-        if (EngineLink.isUi) {
-            EngineLink.UiSide.fire(REFRESH_STATS)
-            return@withContext
-        }
         if (!initialized) return@withContext
         _stats.value = snapshot()
     }
 
     suspend fun clear() = withContext(Dispatchers.IO) {
         if (!initialized) return@withContext
-        if (ownsImages) {
-            artworkLoader.memoryCache?.clear()
-            artworkLoader.diskCache?.clear()
-        }
-        if (EngineLink.isUi) {
-            // 图片清完再让引擎清音频、歌词并重算统计（统计里的图片大小是引擎量目录量出来的）。
-            runCatching { EngineLink.UiSide.call(CLEAR) }
-            return@withContext
-        }
+        artworkLoader.memoryCache?.clear()
+        artworkLoader.diskCache?.clear()
         audio.keys.toList().forEach { key -> runCatching { audio.removeResource(key) } }
         lyricDir.listFiles().orEmpty().forEach(File::delete)
         _stats.value = snapshot()
-    }
-
-    private const val MIRROR_STATS = "cache.stats"
-    private const val REFRESH_STATS = "cache.refreshStats"
-    private const val CLEAR = "cache.clear"
-
-    fun mirrorFromEngine() {
-        EngineLink.UiSide.mirror(MIRROR_STATS, _stats, Codecs::stats)
-    }
-
-    fun serveToUi() {
-        EngineLink.EngineSide.mirror(MIRROR_STATS, stats, Codecs::stats)
-        EngineLink.EngineSide.command(REFRESH_STATS) { kotlinx.coroutines.runBlocking { refreshStats() }; null }
-        EngineLink.EngineSide.command(CLEAR) { kotlinx.coroutines.runBlocking { clear() }; null }
     }
 
     private fun snapshot() = MusicCacheStats(

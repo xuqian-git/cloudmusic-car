@@ -36,7 +36,7 @@ import com.paopao.music.nowplaying.NowPlayingTrack
 import com.paopao.music.nowplaying.mapState
 import com.paopao.music.nowplaying.NowPlayingScreen as SharedNowPlayingScreen
 
-/** 播放页本体在共用源码 shared/nowplaying；这里只把本功能包的播放器接进去。 */
+/** 播放页本体在共用源码 shared/nowplaying；这里只把本 App 的播放器接进去。 */
 @Composable
 fun NowPlayingScreen(nav: com.cloudmusic.car.ui.Nav, onClose: () -> Unit) {
     val buffering by PlayerHub.isBuffering.collectAsState()

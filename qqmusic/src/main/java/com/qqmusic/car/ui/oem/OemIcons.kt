@@ -23,8 +23,8 @@ import kotlin.math.sin
 /**
  * 原车风线条图标。
  *
- * 用安卓自带的 Path / Canvas 画进位图再贴上去：功能包里只能用桌面替我们保留的那批 Compose 类，
- * 矢量图标构造器和描边样式都不在其中，安卓框架类则随便用。画布是 24×24 的格子。
+ * 用安卓自带的 Path / Canvas 画进位图再贴上去（沿用以前做功能包时的写法，那时用不了 Compose 矢量图标）。
+ * 画布是 24×24 的格子。
  */
 enum class OemIcon(internal val solid: Boolean = false, internal val draw: Path.() -> Unit) {
     Back(draw = { moveTo(15f, 5f); lineTo(8f, 12f); lineTo(15f, 19f) }),
